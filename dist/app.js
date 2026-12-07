@@ -398,8 +398,14 @@ function launch(){
   const smooth=1-Math.exp(-dt*5.8);
   if(sceneStyle==='aurora'){
    camCtrl.focus=null;
-   desired.set(0,1.66,portrait?13.6:12.15);
-   aim.set(0,2.20,0);
+   const camSt=aurora.getCameraState?.(portrait);
+   if(camSt){
+    desired.copy(camSt.pos);
+    aim.copy(camSt.aim);
+   }else{
+    desired.set(0,2.38,portrait?13.6:11.45);
+    aim.set(portrait?0:0.36,2.55,0);
+   }
    camera.position.lerp(desired,smooth);
    camCtrl.aimPos.lerp(aim,smooth);
    camera.lookAt(camCtrl.aimPos);
@@ -451,7 +457,7 @@ function launch(){
  function display(){
   if(sceneStyle==='aurora'){
    const ak='aurora';if(stamp===ak)return;stamp=ak;canvas.dataset.phase='aurora';
-   $('#hint').textContent='✨ 极光冰晶树（风格二）· 体验 5 步魔法手势 · 比✌️或点顶部返回木屋';
+   $('#hint').textContent='✨ christmas_tree.py 极客冰晶树（风格二）· 拖动 360° 旋转 · 体验 4 步手势 · 比✌️或点顶部返回木屋';
    $('#mode').hidden=true;bellTap.hidden=true;$('#flight-direct').hidden=true;$('#album').hidden=true;
    $('#replay').hidden=true;$('#read').hidden=true;$('#letter-actions').hidden=true;$('#canvas-letter-exit').hidden=true;
    orbitActions.hidden=randomPhoto.hidden=true;viewHint.hidden=true;
@@ -495,7 +501,7 @@ function launch(){
    if(reading())returnToTree();
    if(s.target>.5)s.jump(0);
    sceneStyle='aurora';
-   aurora.root.visible=true;
+   aurora.setVisible ? aurora.setVisible(true) : (aurora.root.visible=true);
    env.root.visible=false;
    pivot.visible=false;
    gifts.root.visible=false;
@@ -506,14 +512,14 @@ function launch(){
    starIntro.treeGroup.visible=false;
    const introTitleEl=$('#intro-merry-title');
    if(introTitleEl){introTitleEl.style.opacity='0';introTitleEl.style.visibility='hidden';}
-   scene.background.setHex(0x030812);
-   if(scene.fog)scene.fog.density=0.0032;
+   scene.background.setHex(0x030a14);
+   if(scene.fog)scene.fog.density=0.0022;
    if(opts.startManualGrow)aurora.beginManualGrow();
    else if(opts.showBase)aurora.showBase();
    else if(opts.autoGrow!==false)aurora.autoGrowFull(Boolean(opts.withShowcaseRibbon));
   }else{
    sceneStyle='cabin';
-   aurora.root.visible=false;
+   aurora.setVisible ? aurora.setVisible(false) : (aurora.root.visible=false);
    starIntro.root.visible=true;
    env.root.visible=true;
    pivot.visible=true;
@@ -610,6 +616,7 @@ function launch(){
    if(!letterPreview.hidden)letterPreview.hidden=true;
    if(entered&&audioAvailable)audio.update(soundFrame);
    display();
+   aurora.renderReflection?.(renderer,scene,camera);
    renderer.render(scene,camera);
    if(frames++===0){$('#loading').hidden=true;canvas.dataset.ready='true';}
    return;
@@ -866,9 +873,13 @@ function launch(){
    if(sceneStyle!=='aurora')setSceneStyle('aurora',{autoGrow:true});
    return aurora.lightTopStar();
   },
-  auroraWrapRibbon:()=>{
+  auroraWrapRibbon:(side=0)=>{
    if(sceneStyle!=='aurora')setSceneStyle('aurora',{autoGrow:true});
-   return aurora.wrapRibbon();
+   return aurora.wrapRibbon(side);
+  },
+  auroraCycleMood:()=>{
+   if(sceneStyle!=='aurora')setSceneStyle('aurora',{autoGrow:true});
+   return aurora.cycleMood?.()||'';
   },
   auroraDropGifts:()=>{
    if(sceneStyle!=='aurora')setSceneStyle('aurora',{autoGrow:true});

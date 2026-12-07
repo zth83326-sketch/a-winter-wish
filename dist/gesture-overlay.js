@@ -29,11 +29,12 @@ const GUIDE_ITEMS_CABIN = [
 ];
 
 const GUIDE_ITEMS_AURORA = [
-  { gesture: 'open_palm', icon: '🖐️', name: '① 张开手指', action: '星珠滴落泛起涟漪' },
-  { gesture: 'double_grow', icon: '✨', name: '② 手指向上转圈', action: '一掌一指长出极光树' },
-  { gesture: 'aurora_star', icon: '🤏', name: '③ 打响指 / 捏指', action: '点亮树顶八芒大星' },
-  { gesture: 'one_finger', icon: '☝️', name: '④ 单指向上绕圈', action: '欧根纱流光环绕全树' },
-  { gesture: 'sprinkle_snow', icon: '👋', name: '⑤ 五指展开摇摆', action: '漫天极光大雪星屑' },
+  { gesture: 'double_grow', icon: '✨', name: '① 一掌一指转圈', action: '螺旋光束点亮全树' },
+  { gesture: 'aurora_star', icon: '🤏', name: '② 打响指 / 捏指', action: '爆星 + 水平银河冲击波' },
+  { gesture: 'one_finger', icon: '☝️', name: '③ 比出 1 指', action: '指左/右绽放粒子烟花' },
+  { gesture: 'sprinkle_snow', icon: '👋', name: '④ 五指展开摇摆', action: '漫天景深极光大雪' },
+  { gesture: 'ok', icon: '👌', name: 'OK 手势(翘三指)', action: '切换 3 套电影色调' },
+  { gesture: 'open_palm', icon: '🖐️', name: '单手张开五指', action: '重播线框礼盒特写' },
   { gesture: 'two_fingers', icon: '✌️', name: '比出 2 指', action: '返回温暖木屋客厅' },
 ];
 
@@ -203,10 +204,10 @@ function mountGestureOverlay() {
     if (renderedGuideStyle === next) return;
     renderedGuideStyle = next;
     const list = next === 'aurora' ? GUIDE_ITEMS_AURORA : GUIDE_ITEMS_CABIN;
-    panelTitle.textContent = next === 'aurora' ? '✨ 极光树 5 步手势 · 风格二' : '✋ 双手隔空手势 · 木屋风格';
+    panelTitle.textContent = next === 'aurora' ? '✨ 极客冰晶树手势 · 风格二' : '✋ 双手隔空手势 · 木屋风格';
     const note = next === 'aurora'
-      ? '按 ①→⑤ 依次施法（无握拳误退 · 比✌️或点顶部回木屋）'
-      : '手掌上下左右环顾木屋 · 一掌一指切极光树风格';
+      ? '①→④ 主线施法 · OK 换色调 · 单手平移旋转 · 比✌️回木屋'
+      : '手掌上下左右环顾木屋 · 一掌一指切极客冰晶树';
     guideBox.innerHTML = list.map(
       (it) => `
       <button type="button" class="wg-guide-row" data-gesture="${it.gesture}">
@@ -270,7 +271,7 @@ function mountGestureOverlay() {
 
     let feedback = '';
     if (isAurora) {
-      // === 风格二：极光冰晶树（完整复用视频一 7 步递进手势；绝不把握拳当退出，改为比✌️或顶部按钮返回木屋！） ===
+      // === 风格二：christmas_tree.py 极客冰晶树（4 步主线施法 + 3 氛围控制手势） ===
       switch (gesture) {
         case 'open_palm':
           feedback = bridge.auroraShowBase?.(simulated);
@@ -279,12 +280,17 @@ function mountGestureOverlay() {
           feedback = bridge.auroraAutoGrow?.();
           break;
         case 'aurora_star':
-        case 'ok':
           feedback = bridge.auroraLightTopStar?.();
           break;
-        case 'one_finger':
-          feedback = bridge.auroraWrapRibbon?.();
+        case 'ok':
+          feedback = bridge.auroraCycleMood?.();
           break;
+        case 'one_finger': {
+          // 摄像头镜像下：prevPalm.x > 0.52 表示用户举手在画面左侧（-1），否则在右侧（+1）；面板点击传 0 自动交替
+          const fwSide = (!simulated && prevPalm) ? (prevPalm.x > 0.52 ? -1 : 1) : 0;
+          feedback = bridge.auroraWrapRibbon?.(fwSide);
+          break;
+        }
         case 'sprinkle_snow':
           feedback = bridge.auroraSprinkleSnow?.();
           break;
@@ -607,10 +613,11 @@ function mountGestureOverlay() {
     return null;
   }
 
-  // 风格二专用单手识别：彻底杜绝把捏指误判为退出；捏指/OK 高优先级触发树顶大星；下雪由独立“五指展开摇摆”检测触发！
+  // 风格二专用单手识别：彻底杜绝握拳误退；区分 OK（翘三指换色调）与捏指（后三指收起爆星冲击波）；比 1 指放烟花！
   function classifySingleAurora(lm) {
     const f = fingerStates(lm);
-    if (!f.isOpen && f.pinchRatio < 0.56 && f.indexReach > 1.05) return 'aurora_star';
+    if (f.pinchRatio < 0.46 && f.back3Up >= 2) return 'ok';
+    if (!f.isOpen && f.pinchRatio < 0.56 && f.indexReach > 1.05 && f.back3Up <= 1) return 'aurora_star';
     if (f.indexUp && !f.middleUp && !f.ringUp && !f.pinkyUp && f.pinchRatio > 0.58) return 'one_finger';
     if (f.indexUp && f.middleUp && !f.ringUp && !f.pinkyUp) return 'two_fingers';
     if (f.isOpen) return 'open_palm';

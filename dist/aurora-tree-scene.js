@@ -1,11 +1,12 @@
-// 第二套圣诞树风格：「极光冰晶雾凇圣诞树 · 1:1 图二预览版精雕终极架构（无礼盒纯净版）」
-// 4 层写实结晶渲染架构：
-// 1. 真实 3D 覆霜冰晶树干 + 微张树根（从冰湖同心圆心 y = 0 稳稳扎根长起，托起树冠并映出冰面水波倒影）
-//    + 96 根水平舒展、梢头微翘的真实 3D 分叉冷杉主枝/副枝骨架（彻底塑出修长嶙峋、凹凸错落的自然树形）
-// 2. 2,100 簇微缩尖锐高镂空「冰刺结晶松针」附着于 3D 枝骨沿线（Custom GLSL Radial AO：树芯深邃午夜冰蓝 + 中层冷银灰蓝 + 仅受光针尖钻白高光，彻底告别大白棉团感！）
-// 3. 28,000 颗精确沿每根 3D 松枝表面生长的微米级碎冰点云 + 24 颗冷蓝树底衬托的极锐利暖琥珀金十字长芒星 + 90 颗冷白钻星
-// 4. 单条高细分（520×12）3D 翻卷珍珠白透虹彩欧根纱彩带（严格按图二 3 段 S 形大弧 + 视角菲涅尔真丝光泽 Shader + 3,600 颗外缘定向钻石星尘雾）
-// 5. 柔和多层竖直琴弦北极光天幕 + 丝绒平滑镜面冰湖 + 4 圈极纤细清脆同心光环 + 居中树根前 Merry Christmas 及清晰水波翻转倒影
+// 第二套圣诞树风格：「christmas_tree.py · 极客浪漫冰晶线框圣诞树电影大片版」
+// 1:1 复刻参考视频全部 8 大核心视觉层与分镜高潮：
+// 1. 95,000 颗高精度 GPU 枝骨冷杉冰晶点云（未点亮冷寂暗银青 -> 随螺旋光束自下而上逐层点亮为霜白/冰蓝/暖金璀璨星钻！）
+// 2. 32 枚立体镂空双层八芒星挂件 + 56 颗冰银金属圆球 + 8 个底部高低错落叠放的透明发光白水晶线框礼盒（含立体线框蝴蝶结）
+// 3. 5.5 圈螺旋流光缠绕丝带 + 宽银幕横向拉丝耀斑领航星（Anamorphic Horizontal Flare）
+// 4. 树顶超大立体八芒大星 + 22,000 颗巨型水平银河粒子冲击波圆盘（3 旋臂漩涡浪潮 + 中心高亮扩散星环）
+// 5. 真实平面实时水波镜面倒影（WebGLRenderTarget 倒置镜像相机实时投影线框礼盒、树冠、螺旋带、烟花与极光，叠加横向水波扭曲！）
+// 6. 三套电影极光色调无缝循环（冷青极光蓝绿 <-> 暖金紫罗兰星夜 <-> 翡翠极光绿 + 右上亮月横向耀斑）+ 左右交替极细放射状粒子烟花 + 前景景深飘雪
+// 7. 左侧半透明 macOS 极客代码同步滚动层（christmas_tree.py + GPU 100% 徽章，支持一键隐藏）+ 右侧发光花体 Merry Christmas 标题
 
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const smooth = (a, b, v) => {
@@ -14,7 +15,7 @@ const smooth = (a, b, v) => {
 };
 const mix = (a, b, t) => a + (b - a) * t;
 
-function seeded(seed = 20261207) {
+function seeded(seed = 20261225) {
   let s = seed | 0;
   return () => {
     s = (Math.imul(1664525, s) + 1013904223) | 0;
@@ -22,234 +23,65 @@ function seeded(seed = 20261207) {
   };
 }
 
-function createSoftGlowSprite(T, inner = 'rgba(255,255,255,1)', mid = 'rgba(185,235,255,0.52)', outer = 'rgba(110,195,255,0)') {
-  const c = document.createElement('canvas');
-  c.width = 64; c.height = 64;
-  const ctx = c.getContext('2d');
-  const g = ctx.createRadialGradient(32, 32, 1, 32, 32, 30);
-  g.addColorStop(0, inner);
-  g.addColorStop(0.32, mid);
-  g.addColorStop(1, outer);
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 64, 64);
-  const tex = new T.CanvasTexture(c);
-  tex.colorSpace = T.SRGBColorSpace;
-  return tex;
-}
-
-// 512x512 饱满清晰的「冰晶雾凇针叶松枝」贴图（关闭 Mipmap 防止远景细针被滤波吃光 Alpha，兼顾细密尖锐针形与丰盈体积！）
-function createSharpIceNeedleTexture(T) {
-  const W = 512, H = 512;
+// 宽银幕横向拉丝镜头耀斑贴图（Anamorphic Horizontal Lens Flare + 八芒星芒）
+function createAnamorphicFlareTexture(T, isWide = true) {
+  const W = 512, H = 512, cx = 256, cy = 256;
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
   const ctx = c.getContext('2d');
   ctx.clearRect(0, 0, W, H);
-  const r = seeded(912345);
 
-  const drawCrystalTwig = (x0, y0, x1, y1, needleLen, pairs, scaleW = 1.0) => {
-    const dx = x1 - x0;
-    const dy = y1 - y0;
-    const len = Math.hypot(dx, dy);
-    if (len < 2) return;
-    const angBase = Math.atan2(dy, dx);
+  // 柔和核心大气光晕
+  const rg = ctx.createRadialGradient(cx, cy, 2, cx, cy, 220);
+  rg.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+  rg.addColorStop(0.08, 'rgba(225, 246, 255, 0.82)');
+  rg.addColorStop(0.24, 'rgba(130, 215, 255, 0.28)');
+  rg.addColorStop(0.55, 'rgba(72, 165, 220, 0.06)');
+  rg.addColorStop(1.0, 'rgba(50, 120, 200, 0)');
+  ctx.fillStyle = rg;
+  ctx.fillRect(0, 0, W, H);
 
-    // 清晰冰蓝细枝芯
-    ctx.strokeStyle = 'rgba(115, 175, 228, 0.92)';
-    ctx.lineWidth = Math.max(2.6, 4.4 * scaleW);
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(x0, y0);
-    ctx.lineTo(x1, y1);
-    ctx.stroke();
+  // 标志性超宽水平电影拉丝耀斑（Anamorphic Streak）
+  const hLen = isWide ? 254 : 210;
+  const hGrad = ctx.createLinearGradient(cx - hLen, cy, cx + hLen, cy);
+  hGrad.addColorStop(0.0, 'rgba(140, 230, 255, 0)');
+  hGrad.addColorStop(0.22, 'rgba(175, 238, 255, 0.32)');
+  hGrad.addColorStop(0.44, 'rgba(245, 252, 255, 0.88)');
+  hGrad.addColorStop(0.50, 'rgba(255, 255, 255, 1.0)');
+  hGrad.addColorStop(0.56, 'rgba(245, 252, 255, 0.88)');
+  hGrad.addColorStop(0.78, 'rgba(175, 238, 255, 0.32)');
+  hGrad.addColorStop(1.0, 'rgba(140, 230, 255, 0)');
+  ctx.fillStyle = hGrad;
+  ctx.fillRect(cx - hLen, cy - 3.2, hLen * 2, 6.4);
 
-    // 沿枝干两侧绘满饱满清晰的结霜冰针（线宽 2.4~4.2px，缩放到 3D 屏幕后依然根根清晰、绝不被 discard 误杀！）
-    for (let i = 0; i <= pairs; i++) {
-      const t = i / pairs;
-      const bx = x0 + dx * t;
-      const by = y0 + dy * t;
-      const env = Math.sin(Math.min(1, t * 1.06 + 0.12) * Math.PI * 0.88) * 0.74 + 0.26;
-      const nLen = needleLen * env * (0.72 + r() * 0.50);
+  // 柔和宽水平次耀斑辉光带
+  const hSoft = ctx.createLinearGradient(cx - hLen, cy, cx + hLen, cy);
+  hSoft.addColorStop(0.0, 'rgba(90, 200, 240, 0)');
+  hSoft.addColorStop(0.5, 'rgba(200, 242, 255, 0.42)');
+  hSoft.addColorStop(1.0, 'rgba(90, 200, 240, 0)');
+  ctx.fillStyle = hSoft;
+  ctx.fillRect(cx - hLen, cy - 11, hLen * 2, 22);
 
-      for (const side of [-1, 1]) {
-        const spread = side * (0.36 + (1 - t) * 0.48 + (r() - 0.5) * 0.22);
-        const na = angBase + spread;
-        const nx = bx + Math.cos(na) * nLen;
-        const ny = by + Math.sin(na) * nLen;
-
-        const ng = ctx.createLinearGradient(bx, by, nx, ny);
-        ng.addColorStop(0.0, 'rgba(98, 162, 222, 0.88)');
-        ng.addColorStop(0.50, 'rgba(204, 236, 255, 0.96)');
-        ng.addColorStop(0.88, 'rgba(255, 255, 255, 1.0)');
-        ng.addColorStop(1.0, 'rgba(255, 255, 255, 0.15)');
-
-        ctx.strokeStyle = ng;
-        ctx.lineWidth = (2.3 + r() * 2.0) * scaleW;
-        ctx.beginPath();
-        ctx.moveTo(bx, by);
-        ctx.lineTo(nx, ny);
-        ctx.stroke();
-
-        // 针尖晶莹结晶霜粒
-        if (r() < 0.72) {
-          const k = 0.55 + r() * 0.42;
-          ctx.fillStyle = `rgba(248, 253, 255, ${0.72 + r() * 0.28})`;
-          ctx.beginPath();
-          ctx.arc(bx + Math.cos(na) * nLen * k, by + Math.sin(na) * nLen * k, (1.6 + r() * 2.2) * scaleW, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-    }
-
-    // 枝梢锐利针尖小簇
-    for (let k = -2; k <= 2; k++) {
-      const na = angBase + k * 0.22 + (r() - 0.5) * 0.08;
-      const tl = needleLen * (0.45 + r() * 0.35);
-      ctx.strokeStyle = 'rgba(250, 254, 255, 0.98)';
-      ctx.lineWidth = 2.4 * scaleW;
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x1 + Math.cos(na) * tl, y1 + Math.sin(na) * tl);
-      ctx.stroke();
-    }
-  };
-
-  // 纤细尖秀且扎实清晰的冷杉分叉枝丫
-  drawCrystalTwig(256, 486, 256, 28, 34, 34, 1.02);
-
-  const subBranches = [
-    { y: 424, dx: 132, dy: -88, nLen: 30, pairs: 16, sc: 0.96 },
-    { y: 356, dx: 140, dy: -92, nLen: 28, pairs: 16, sc: 0.94 },
-    { y: 290, dx: 120, dy: -82, nLen: 26, pairs: 14, sc: 0.88 },
-    { y: 226, dx: 96,  dy: -70, nLen: 23, pairs: 12, sc: 0.84 },
-    { y: 166, dx: 68,  dy: -54, nLen: 20, pairs: 10, sc: 0.78 },
-    { y: 112, dx: 42,  dy: -38, nLen: 16, pairs: 8,  sc: 0.72 },
+  // 垂直 + 斜十字细长星芒射线
+  const rays = [
+    { ang: Math.PI / 2, len: 215, w: 3.4, a: 0.92 },
+    { ang: Math.PI / 4, len: 135, w: 2.0, a: 0.52 },
+    { ang: -Math.PI / 4, len: 135, w: 2.0, a: 0.52 },
+    { ang: Math.PI / 8, len: 92, w: 1.3, a: 0.28 },
+    { ang: -Math.PI / 8, len: 92, w: 1.3, a: 0.28 },
+    { ang: (3 * Math.PI) / 8, len: 92, w: 1.3, a: 0.28 },
+    { ang: -(3 * Math.PI) / 8, len: 92, w: 1.3, a: 0.28 },
   ];
-  for (const sb of subBranches) {
-    for (const side of [-1, 1]) {
-      const ys = sb.y + (r() - 0.5) * 14;
-      const xe = 256 + side * sb.dx * (0.86 + r() * 0.24);
-      const ye = ys + sb.dy * (0.86 + r() * 0.24);
-      drawCrystalTwig(256, ys, xe, ye, sb.nLen, sb.pairs, sb.sc);
-      if (sb.dx > 90) {
-        const mx = mix(256, xe, 0.48);
-        const my = mix(ys, ye, 0.48);
-        drawCrystalTwig(mx, my, mx + side * sb.dx * 0.36, my - sb.dx * 0.36, sb.nLen * 0.74, 8, sb.sc * 0.82);
-      }
-    }
-  }
-
-  const tex = new T.CanvasTexture(c);
-  tex.colorSpace = T.SRGBColorSpace;
-  tex.generateMipmaps = false;
-  tex.minFilter = T.LinearFilter;
-  tex.magFilter = T.LinearFilter;
-  return tex;
-}
-
-// 立体双交叉微翘冰针枝簇几何体
-function createMicroSprigGeometry(T) {
-  const g1 = new T.PlaneGeometry(0.86, 0.94, 2, 3);
-  g1.translate(0, 0.44, 0);
-  const p1 = g1.attributes.position;
-  for (let i = 0; i < p1.count; i++) {
-    const y = p1.getY(i);
-    p1.setZ(i, p1.getZ(i) + y * y * 0.14);
-  }
-  const g2 = new T.PlaneGeometry(0.74, 0.86, 2, 3);
-  g2.translate(0, 0.42, 0);
-  const p2 = g2.attributes.position;
-  for (let i = 0; i < p2.count; i++) {
-    const y = p2.getY(i);
-    p2.setZ(i, p2.getZ(i) + y * y * 0.12);
-  }
-  g2.rotateY(Math.PI * 0.48);
-
-  const merged = new T.BufferGeometry();
-  const pos1 = g1.attributes.position.array, pos2 = g2.attributes.position.array;
-  const uv1 = g1.attributes.uv.array, uv2 = g2.attributes.uv.array;
-  const idx1 = g1.index.array, idx2 = g2.index.array;
-
-  const pos = new Float32Array(pos1.length + pos2.length);
-  pos.set(pos1, 0); pos.set(pos2, pos1.length);
-  const uv = new Float32Array(uv1.length + uv2.length);
-  uv.set(uv1, 0); uv.set(uv2, uv1.length);
-
-  const vOffset = pos1.length / 3;
-  const indices = new Uint16Array(idx1.length + idx2.length);
-  indices.set(idx1, 0);
-  for (let i = 0; i < idx2.length; i++) indices[idx1.length + i] = idx2[i] + vOffset;
-
-  merged.setAttribute('position', new T.BufferAttribute(pos, 3));
-  merged.setAttribute('uv', new T.BufferAttribute(uv, 2));
-  merged.setIndex(new T.BufferAttribute(indices, 1));
-  merged.computeVertexNormals();
-  return merged;
-}
-
-// 立体覆霜冰晶短树干与微张树根（从冰湖圆心 y = 0 稳稳扎根长起至 y = 1.65 隐入树冠下腹，底部清晰可见、绝不穿出树顶！）
-function createFrostedTrunkWithRootsGeometry(T, totalHeight = 1.65) {
-  const segY = 24;
-  const segR = 16;
-  const geo = new T.CylinderGeometry(0.085, 0.145, totalHeight, segR, segY, false);
-  geo.translate(0, totalHeight * 0.5, 0);
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const z = pos.getZ(i);
-    const ang = Math.atan2(z, x);
-    const r0 = Math.hypot(x, z);
-    if (r0 > 1e-4) {
-      // 树根部位（y < 0.52）：向四周自然微张 5 道优雅冰霜根脉，稳稳抓牢冰湖同心圆心！
-      const rootZone = Math.pow(Math.max(0, 1.0 - y / 0.55), 1.9);
-      const rootFlute = 0.55 + 0.45 * Math.cos(ang * 5.0 + y * 1.6);
-      const barkRib = 1.0 + 0.08 * Math.sin(ang * 9.0 + y * 6.5);
-      const scaleR = barkRib + rootZone * (0.42 + 0.88 * rootFlute);
-      pos.setXYZ(i, x * scaleR, y, z * scaleR);
-    }
-  }
-  geo.computeVertexNormals();
-  return geo;
-}
-
-// 512x512 预览图同款：树顶八芒星 36 道细腻放射圣光束（God Rays + 蓝白星晕）
-function createStarFlareRaysTexture(T) {
-  const S = 512, C = 256;
-  const c = document.createElement('canvas');
-  c.width = S; c.height = S;
-  const ctx = c.getContext('2d');
-  ctx.translate(C, C);
-
-  const g = ctx.createRadialGradient(0, 0, 2, 0, 0, 236);
-  g.addColorStop(0.0, 'rgba(255, 255, 255, 0.96)');
-  g.addColorStop(0.08, 'rgba(232, 246, 255, 0.62)');
-  g.addColorStop(0.24, 'rgba(162, 214, 255, 0.22)');
-  g.addColorStop(0.58, 'rgba(110, 178, 245, 0.06)');
-  g.addColorStop(1.0, 'rgba(90, 150, 230, 0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(-C, -C, S, S);
-
-  const r = seeded(314159);
-  for (let i = 0; i < 36; i++) {
+  for (const r of rays) {
     ctx.save();
-    const ang = (i / 36) * Math.PI * 2 + (r() - 0.5) * 0.04;
-    ctx.rotate(ang);
-    const isMajor = i % 9 === 0;
-    const isMid = i % 3 === 0;
-    const len = isMajor ? 245 : (isMid ? 178 + r() * 46 : 95 + r() * 82);
-    const w = isMajor ? 3.2 : (isMid ? 1.8 : 1.1);
-    const alpha = isMajor ? 0.68 : (isMid ? 0.34 : 0.16);
-    const lg = ctx.createLinearGradient(0, 0, len, 0);
-    lg.addColorStop(0.0, `rgba(255, 255, 255, ${alpha})`);
-    lg.addColorStop(0.35, `rgba(220, 240, 255, ${alpha * 0.45})`);
-    lg.addColorStop(1.0, 'rgba(190, 225, 255, 0)');
+    ctx.translate(cx, cy);
+    ctx.rotate(r.ang);
+    const lg = ctx.createLinearGradient(-r.len, 0, r.len, 0);
+    lg.addColorStop(0, 'rgba(255,255,255,0)');
+    lg.addColorStop(0.5, `rgba(255,255,255,${r.a})`);
+    lg.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = lg;
-    ctx.beginPath();
-    ctx.moveTo(0, -w);
-    ctx.lineTo(len, 0);
-    ctx.lineTo(0, w);
-    ctx.closePath();
-    ctx.fill();
+    ctx.fillRect(-r.len, -r.w * 0.5, r.len * 2, r.w);
     ctx.restore();
   }
 
@@ -258,156 +90,650 @@ function createStarFlareRaysTexture(T) {
   return tex;
 }
 
-function build3DEightPointStar(T, flareTex) {
-  const g = new T.Group();
-  const starMat = new T.MeshBasicMaterial({ color: 0xffffff });
-  const spikeGeo = new T.OctahedronGeometry(1, 0);
-
-  const vSpike = new T.Mesh(spikeGeo, starMat);
-  vSpike.scale.set(0.088, 0.60, 0.088);
-  const hSpike = new T.Mesh(spikeGeo, starMat);
-  hSpike.scale.set(0.52, 0.088, 0.088);
-  const d1 = new T.Mesh(spikeGeo, starMat);
-  d1.scale.set(0.062, 0.34, 0.062);
-  d1.rotation.z = Math.PI / 4;
-  const d2 = new T.Mesh(spikeGeo, starMat);
-  d2.scale.set(0.062, 0.34, 0.062);
-  d2.rotation.z = -Math.PI / 4;
-
-  g.add(vSpike, hSpike, d1, d2);
-
-  const haloMat = new T.SpriteMaterial({
-    map: flareTex,
-    color: 0xf0f8ff,
-    transparent: true,
-    opacity: 0.92,
-    blending: T.AdditiveBlending,
-    depthWrite: false,
-  });
-  const halo = new T.Sprite(haloMat);
-  halo.scale.set(3.45, 3.45, 1);
-  g.add(halo);
-  g.userData.halo = halo;
-  return g;
-}
-
-// 1:1 复刻图二预览版文字：清隽优雅的古典衬线斜体 Merry Christmas
-function createMerryChristmasTexture(T) {
+function createSoftBokehSprite(T) {
   const c = document.createElement('canvas');
-  c.width = 1024; c.height = 256;
+  c.width = 64; c.height = 64;
   const ctx = c.getContext('2d');
-  ctx.clearRect(0, 0, 1024, 256);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = 'italic 400 84px "Times New Roman","Georgia","Baskerville",serif';
-  ctx.shadowColor = 'rgba(4, 16, 36, 0.92)';
-  ctx.shadowBlur = 12;
-  ctx.fillStyle = 'rgba(8, 24, 52, 0.56)';
-  ctx.fillText('Merry Christmas', 512, 130);
-  ctx.shadowColor = 'rgba(150, 224, 255, 0.58)';
-  ctx.shadowBlur = 8;
-  ctx.fillStyle = 'rgba(232, 245, 255, 0.97)';
-  ctx.fillText('Merry Christmas', 512, 128);
+  const g = ctx.createRadialGradient(32, 32, 1, 32, 32, 30);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.35, 'rgba(220,244,255,0.68)');
+  g.addColorStop(0.75, 'rgba(155,220,255,0.16)');
+  g.addColorStop(1, 'rgba(120,200,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
   const tex = new T.CanvasTexture(c);
   tex.colorSpace = T.SRGBColorSpace;
   return tex;
 }
 
-// 单条高细分（520×12）3D 动态翻卷欧根纱曲面几何体（带横向弧形微鼓、自然丝绸波浪褶皱与 3D 翻卷扭转！）
-function build3DFoldedOrganzaGeometry(T, curve, uSegs = 520, vSegs = 12, widthFn = () => 1.0) {
-  const positions = [];
-  const uvs = [];
-  const indices = [];
+// 1:1 复刻视频极具辨识度的「双层镂空立体八芒星挂件」（外层大八芒星线框 + 内层小八芒星线框 + 半透冰晶核心）
+function createDoubleHollowStarGroup(T, radius = 0.24, hasInnerFrame = true) {
+  const g = new T.Group();
 
-  const pt = new T.Vector3();
-  const tan = new T.Vector3();
-  const up = new T.Vector3(0, 1, 0);
-  const side = new T.Vector3();
-  const binorm = new T.Vector3();
-  const spanAxis = new T.Vector3();
-  const cupNormal = new T.Vector3();
-
-  for (let i = 0; i <= uSegs; i++) {
-    const u = i / uSegs;
-    curve.getPoint(u, pt);
-    curve.getTangent(u, tan).normalize();
-
-    side.crossVectors(tan, up);
-    if (side.lengthSq() < 1e-4) side.set(1, 0, 0);
-    side.normalize();
-    binorm.crossVectors(side, tan).normalize();
-
-    // 丝绸在空间中优雅翻卷的扭转角（正前段舒展展示宽面，左右拐弯处自然扭转形成 3D 真丝折叠高光！）
-    const twist = 0.14 + Math.sin(u * Math.PI * 4.2 + 0.6) * 0.55 + Math.cos(u * Math.PI * 2.1) * 0.25;
-    const ct = Math.cos(twist);
-    const st = Math.sin(twist);
-
-    spanAxis.set(
-      binorm.x * ct + side.x * st,
-      binorm.y * ct + side.y * st,
-      binorm.z * ct + side.z * st
-    ).normalize();
-    cupNormal.crossVectors(tan, spanAxis).normalize();
-
-    const w = widthFn(u);
-    for (let j = 0; j <= vSegs; j++) {
-      const v = j / vSegs;
-      const s = (v - 0.5) * 2.0; // -1 .. +1
-      // 横向柔美微鼓 + 多频柔和丝绸微褶起伏（让每道丝绸褶皱都有真实 3D 法线角度变化！）
-      const archCup = (1.0 - s * s) * w * 0.16;
-      const silkWave = Math.sin(v * Math.PI * 3.0 + u * 24.0) * w * 0.045 * (1.0 - s * s * 0.4);
-      const offsetNormal = archCup + silkWave;
-      const offsetSpan = s * w * 0.5;
-
-      positions.push(
-        pt.x + spanAxis.x * offsetSpan + cupNormal.x * offsetNormal,
-        pt.y + spanAxis.y * offsetSpan + cupNormal.y * offsetNormal,
-        pt.z + spanAxis.z * offsetSpan + cupNormal.z * offsetNormal
-      );
-      uvs.push(u, v);
+  const buildStarRingPoints = (outerR, innerR, zOff = 0) => {
+    const pts = [];
+    for (let i = 0; i <= 16; i++) {
+      const idx = i % 16;
+      const a = (idx * Math.PI) / 8 + Math.PI / 2;
+      const isTip = idx % 2 === 0;
+      const isMajor = idx % 4 === 0;
+      const r = isTip ? (isMajor ? outerR : outerR * 0.72) : innerR;
+      pts.push(new T.Vector3(Math.cos(a) * r, Math.sin(a) * r, zOff));
     }
+    return pts;
+  };
 
-    if (i < uSegs) {
-      const rowA = i * (vSegs + 1);
-      const rowB = (i + 1) * (vSegs + 1);
-      for (let j = 0; j < vSegs; j++) {
-        const a = rowA + j;
-        const b = a + 1;
-        const c = rowB + j;
-        const d = c + 1;
-        indices.push(a, b, c, b, d, c);
-      }
+  // 构建 3D 立体双面八芒星粗棱线框（前后面 + 棱脊连接）
+  const linePos = [];
+  const pushLoop = (pts) => {
+    for (let i = 0; i < pts.length - 1; i++) {
+      linePos.push(pts[i].x, pts[i].y, pts[i].z, pts[i + 1].x, pts[i + 1].y, pts[i + 1].z);
+    }
+  };
+  const outerFront = buildStarRingPoints(radius, radius * 0.34, 0.016);
+  const outerBack = buildStarRingPoints(radius, radius * 0.34, -0.016);
+  pushLoop(outerFront);
+  pushLoop(outerBack);
+  for (let i = 0; i < 16; i += 2) {
+    linePos.push(outerFront[i].x, outerFront[i].y, outerFront[i].z, outerBack[i].x, outerBack[i].y, outerBack[i].z);
+  }
+  if (hasInnerFrame) {
+    const midFront = buildStarRingPoints(radius * 0.66, radius * 0.22, 0.022);
+    const midBack = buildStarRingPoints(radius * 0.66, radius * 0.22, -0.022);
+    pushLoop(midFront);
+    pushLoop(midBack);
+  } else {
+    // 实心多面体冰晶棱线星芒
+    for (let i = 0; i < 16; i += 2) {
+      linePos.push(0, 0, radius * 0.22, outerFront[i].x, outerFront[i].y, 0);
+      linePos.push(0, 0, -radius * 0.22, outerFront[i].x, outerFront[i].y, 0);
     }
   }
 
-  const geo = new T.BufferGeometry();
-  geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
+  const lineGeo = new T.BufferGeometry();
+  lineGeo.setAttribute('position', new T.Float32BufferAttribute(linePos, 3));
+  const lineMat = new T.LineBasicMaterial({
+    color: 0x6ea6d4,
+    transparent: true,
+    opacity: 0.88,
+  });
+  const wire = new T.LineSegments(lineGeo, lineMat);
+  g.add(wire);
+
+  // 立体半透冰晶折面（未点亮呈冷钢冰蓝，光束扫过后瞬间透亮如钻石！）
+  const shape = new T.Shape();
+  const sPts = buildStarRingPoints(radius * 0.94, radius * 0.32, 0);
+  sPts.forEach((p, idx) => (idx === 0 ? shape.moveTo(p.x, p.y) : shape.lineTo(p.x, p.y)));
+  if (hasInnerFrame) {
+    const hole = new T.Path();
+    const hPts = buildStarRingPoints(radius * 0.56, radius * 0.19, 0);
+    hPts.forEach((p, idx) => (idx === 0 ? hole.moveTo(p.x, p.y) : hole.lineTo(p.x, p.y)));
+    shape.holes.push(hole);
+  }
+  const faceGeo = new T.ShapeGeometry(shape);
+  const faceMat = new T.MeshBasicMaterial({
+    color: 0x3b6f9c,
+    transparent: true,
+    opacity: hasInnerFrame ? 0.34 : 0.52,
+    side: T.DoubleSide,
+    depthWrite: false,
+  });
+  const faceMesh = new T.Mesh(faceGeo, faceMat);
+  g.add(faceMesh);
+
+  g.userData = { lineMat, faceMat, hasInnerFrame };
+  return g;
 }
 
+// 1:1 复刻视频树底「透明发光白水晶线框礼盒」（粗棱框 + 盒盖框 + 竖向交叉丝带格栅 + 顶部立体线框蝴蝶结！）
+function createWireframeCrystalGift(T, w, h, d, flareTex) {
+  const g = new T.Group();
+  const barMat = new T.MeshBasicMaterial({
+    color: 0xd8f0ff,
+    transparent: true,
+    opacity: 0.82,
+  });
+  const innerGlassMat = new T.MeshBasicMaterial({
+    color: 0x8cccf5,
+    transparent: true,
+    opacity: 0.08,
+    depthWrite: false,
+    side: T.DoubleSide,
+  });
+
+  const t = Math.min(w, h, d) * 0.048; // 清晰的立体白色晶柱棱粗细
+  const addBar = (sx, sy, sz, px, py, pz) => {
+    const m = new T.Mesh(new T.BoxGeometry(sx, sy, sz), barMat);
+    m.position.set(px, py, pz);
+    g.add(m);
+  };
+
+  // 1) 盒身 4 根垂直角柱 + 底面 4 根棱 + 盒身顶部 4 根棱
+  const hw = w * 0.5, hd = d * 0.5;
+  const bodyH = h * 0.80;
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      addBar(t, bodyH, t, sx * hw, bodyH * 0.5, sz * hd);
+    }
+  }
+  for (const py of [t * 0.5, bodyH]) {
+    for (const sz of [-1, 1]) addBar(w + t, t, t, 0, py, sz * hd);
+    for (const sx of [-1, 1]) addBar(t, t, d + t, sx * hw, py, 0);
+  }
+
+  // 2) 四周竖向交叉丝带双柱线框（还原 f_01.jpg 礼盒侧面密集精致的窗格线框结构！）
+  const ribSpan = w * 0.14;
+  for (const sz of [-1, 1]) {
+    addBar(t * 0.85, bodyH, t * 0.85, -ribSpan, bodyH * 0.5, sz * hd);
+    addBar(t * 0.85, bodyH, t * 0.85,  ribSpan, bodyH * 0.5, sz * hd);
+  }
+  for (const sx of [-1, 1]) {
+    addBar(t * 0.85, bodyH, t * 0.85, sx * hw, bodyH * 0.5, -ribSpan);
+    addBar(t * 0.85, bodyH, t * 0.85, sx * hw, bodyH * 0.5,  ribSpan);
+  }
+
+  // 3) 略微外扩的立体线框盒盖
+  const lw = w * 1.07, ld = d * 1.07, lhw = lw * 0.5, lhd = ld * 0.5;
+  const lidY0 = bodyH - t * 0.4, lidY1 = h;
+  const lidH = lidY1 - lidY0;
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      addBar(t, lidH, t, sx * lhw, lidY0 + lidH * 0.5, sz * lhd);
+    }
+  }
+  for (const py of [lidY0, lidY1]) {
+    for (const sz of [-1, 1]) addBar(lw + t, t, t, 0, py, sz * lhd);
+    for (const sx of [-1, 1]) addBar(t, t, ld + t, sx * lhw, py, 0);
+  }
+  // 盒盖顶面十字丝带线框
+  for (const off of [-ribSpan, ribSpan]) {
+    addBar(t * 0.8, t * 0.8, ld, off, lidY1, 0);
+    addBar(lw, t * 0.8, t * 0.8, 0, lidY1, off);
+  }
+
+  // 4) 顶部精致 3D 线框双耳蝴蝶结
+  const bowR = Math.min(w, d) * 0.16;
+  const loopGeo = new T.TorusGeometry(bowR, t * 0.48, 6, 18);
+  for (const side of [-1, 1]) {
+    const loopA = new T.Mesh(loopGeo, barMat);
+    loopA.position.set(side * bowR * 0.88, lidY1 + bowR * 0.55, 0);
+    loopA.rotation.set(0.32, side * 0.35, side * -0.45);
+    loopA.scale.set(1.25, 0.72, 0.85);
+    g.add(loopA);
+
+    const loopB = new T.Mesh(loopGeo, barMat);
+    loopB.position.set(0, lidY1 + bowR * 0.55, side * bowR * 0.88);
+    loopB.rotation.set(side * 0.45, Math.PI * 0.5 + side * 0.3, 0.25);
+    loopB.scale.set(1.20, 0.70, 0.85);
+    g.add(loopB);
+  }
+
+  // 5) 内部极微弱半透水晶壳 + 底部柔光晕
+  const shell = new T.Mesh(new T.BoxGeometry(w * 0.96, h * 0.94, d * 0.96), innerGlassMat);
+  shell.position.y = h * 0.48;
+  g.add(shell);
+
+  const glow = new T.Sprite(new T.SpriteMaterial({
+    map: flareTex,
+    color: 0xd8f4ff,
+    transparent: true,
+    opacity: 0.0,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+  }));
+  glow.position.set(0, h * 0.55, 0);
+  glow.scale.set(w * 2.4, h * 1.4, 1);
+  g.add(glow);
+
+  g.userData = { barMat, innerGlassMat, glow };
+  return g;
+}
+
+// 左侧半透明 macOS 极客代码窗（christmas_tree.py）+ 右侧发光花体 Merry Christmas DOM 叠加层
+const PYTHON_CODE_LINES = [
+  '# christmas_tree.py — GPU Crystalline Winter Render',
+  'import math, numpy as np',
+  'from moderngl_engine import HDRPipeline, PlanarMirror',
+  '',
+  'TREE = {',
+  '    "height": 10.6,',
+  '    "radius": 4.35,',
+  '    "tiers": 11,',
+  '    "points": 230000,',
+  '}',
+  '',
+  'PALETTE = {',
+  '    "needle_deep":  (0.06, 0.16, 0.28),  # deep pine ice',
+  '    "needle_ice":   (0.08, 0.80, 1.00),  # crystal cyan',
+  '    "needle_frost": (0.86, 0.94, 1.00),  # silver frost',
+  '    "fairy_gold":   (1.00, 0.77, 0.36),  # champagne glow',
+  '    "star_warm":    (1.00, 0.97, 0.90),  # anamorphic peak',
+  '    "aurora_teal":  (0.08, 0.88, 0.64),  # northern sky',
+  '}',
+  '',
+  'BAUBLES = [',
+  '    ("#a8bdcc", "#52658f", "#fff6d5"),   # crystal star',
+  '    ("#d6e6f5", "#436280", "#ffffff"),   # hollow octagram',
+  '    ("#c9d8e6", "#3d6278", "#e8f8ff"),   # frosted silver',
+  '    ("#8cb6d6", "#27486c", "#c8efff"),   # deep aurora',
+  '    ("#e8d4b8", "#886248", "#fff2cf"),   # warm champagne',
+  ']',
+  '',
+  'def cone_radius(u):',
+  '    return TREE["radius"] * ((1.0 - np.clip(u, 0.0, 1.0)) ** 0.86)',
+  '',
+  'def grow_branch(tier, angle, rng):',
+  '    u_y = (tier + rng.uniform(-0.05, 0.05)) / TREE["tiers"]',
+  '    y0 = u_y * TREE["height"]',
+  '    reach = cone_radius(u_y) * rng.uniform(0.84, 1.12)',
+  '    spine = []',
+  '    for i in range(12):',
+  '        s = i / 11.0',
+  '        droop = -0.25 * s * s * reach',
+  '        px = math.cos(angle) * reach * s',
+  '        pz = math.sin(angle) * reach * s',
+  '        spine.append((px, 0.45 + y0 * 0.955 + droop, pz))',
+  '    return spine, reach',
+  '',
+  'def sample_needles(spine, reach, rng, out):',
+  '    count = int(round(reach * 920))',
+  '    for k in range(count):',
+  '        s = (k + 0.5) / count',
+  '        side = -1.0 if (k & 1) else 1.0',
+  '        q = math.sqrt(rng.random())',
+  '        rad = 0.14 + 0.42 * (1.0 - s * 0.66)',
+  '        p = interpolate_spine(spine, s)',
+  '        out.append((p[0] + side * q * rad, p[1], p[2]))',
+  '',
+  '# --- Whirlpool Galaxy Shockwave Disc ---',
+  'def build_whirlpool_disc(rng, count=22000):',
+  '    arm = rng.integers(0, 3, size=count)',
+  '    r = 0.35 + np.power(rng.random(count), 0.80) * 14.5',
+  '    angle = arm * (math.tau / 3.0) + 2.85 * np.log(r + 1.0)',
+  '    angle += rng.normal(0.0, 0.22 + 0.032 * r, size=count)',
+  '    wave = 0.22 * np.sin(angle * 3.0 - r * 1.15)',
+  '    y = 5.42 + wave + rng.normal(0.0, 0.24, size=count)',
+  '    return np.column_stack([np.cos(angle) * r, y, np.sin(angle) * r])',
+  '',
+  'def build_fairy_lights():',
+  '    lights = []',
+  '    for g in range(6):',
+  '        y0 = 0.03 + g * 0.155',
+  '        for i in range(220):',
+  '            u = i / 220.0',
+  '            ang = u * 5.45 * math.tau + g * 1.15',
+  '            sway = 0.26 * math.sin(u * math.tau * 3.0)',
+  '            y = 0.48 + (y0 + u * 0.855) * TREE["height"]',
+  '            r = cone_radius(y / TREE["height"]) * 1.04',
+  '            lights.append((math.cos(ang) * r, y + sway, math.sin(ang) * r))',
+  '    return lights',
+  '',
+  '# --- Cinematic Choreography Timeline ---',
+  'TIMELINE = {',
+  '    "spark":     0.00,  # wireframe gifts + dark crystal pine',
+  '    "comet":     1.35,  # ascending spiral ribbon + flare',
+  '    "burst":     4.55,  # top star ignition + galaxy shockwave',
+  '    "gather":    5.85,  # panoramic mirror lake reveal',
+  '    "light_up":  6.40,  # Merry Christmas + palette symphony',
+  '    "fireworks": 6.85,  # twin sky radial firework bursts',
+  '    "mood_loop": 9.50,  # teal aurora -> violet gold -> emerald moon',
+  '}',
+  '',
+  'def render_frame(ctx, t, light_up, shock, mood_idx):',
+  '    render_reflection_pass(fbo_reflect, t, light_up)',
+  '    render_hdr_scene(fbo_hdr, t, light_up, shock)',
+  '    bloom_tex = run_kawase_bloom(fbo_hdr, passes=5)',
+  '    composite_aces_tonemap(fbo_hdr, bloom_tex, fbo_reflect)',
+  '',
+  'def classify_hand_gesture(landmarks):',
+  '    pose = detect_finger_states(landmarks)',
+  '    return dispatch_magic_spell(pose)  # GPU 100% live',
+];
+
+function createGeekOverlayDOM() {
+  if (!document.getElementById('aurora-geek-style')) {
+    const style = document.createElement('style');
+    style.id = 'aurora-geek-style';
+    style.textContent = `
+      #aurora-geek-hud {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 6;
+        opacity: 0;
+        transition: opacity 0.55s ease;
+        overflow: hidden;
+      }
+      #aurora-geek-hud.visible { opacity: 1; }
+
+      /* 左侧半透明 macOS 极客代码滚动窗 */
+      #aurora-code-win {
+        position: absolute;
+        left: 16px;
+        top: 56px;
+        bottom: 58px;
+        width: min(390px, 34vw);
+        display: flex;
+        flex-direction: column;
+        border-radius: 10px;
+        background: linear-gradient(90deg, rgba(6, 16, 28, 0.52) 0%, rgba(6, 16, 28, 0.24) 68%, rgba(6, 16, 28, 0) 100%);
+        -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,1) 0%, rgba(0,0,0,0.88) 62%, rgba(0,0,0,0) 100%);
+        mask-image: linear-gradient(90deg, rgba(0,0,0,1) 0%, rgba(0,0,0,0.88) 62%, rgba(0,0,0,0) 100%);
+        transition: opacity 0.35s ease, transform 0.35s ease;
+      }
+      #aurora-code-win.collapsed {
+        opacity: 0;
+        transform: translateX(-24px);
+      }
+      .ag-topbar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 12px 6px;
+        border-bottom: 1px solid rgba(130, 210, 240, 0.14);
+        font-family: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+        font-size: 11px;
+        color: rgba(205, 232, 246, 0.82);
+        letter-spacing: 0.02em;
+      }
+      .ag-dots { display: flex; gap: 5px; }
+      .ag-dots span { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+      .ag-dots span:nth-child(1) { background: #ff5f56; }
+      .ag-dots span:nth-child(2) { background: #ffbd2e; }
+      .ag-dots span:nth-child(3) { background: #27c93f; }
+      .ag-gpu-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 1px 8px;
+        border-radius: 999px;
+        border: 1px solid rgba(72, 242, 180, 0.42);
+        background: rgba(14, 58, 52, 0.46);
+        color: #82fbd0;
+        font-size: 10px;
+      }
+      .ag-gpu-dot {
+        width: 5px; height: 5px; border-radius: 50%;
+        background: #48f2b4;
+        box-shadow: 0 0 8px #48f2b4;
+      }
+      .ag-code-viewport {
+        flex: 1;
+        overflow: hidden;
+        padding: 10px 12px;
+        position: relative;
+        -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 10%, #000 84%, transparent 100%);
+        mask-image: linear-gradient(180deg, transparent 0%, #000 10%, #000 84%, transparent 100%);
+      }
+      .ag-code-track {
+        font-family: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+        font-size: 11.5px;
+        line-height: 1.56;
+        white-space: pre;
+        color: rgba(176, 218, 236, 0.66);
+        will-change: transform;
+      }
+      .ag-line { display: flex; gap: 10px; padding: 0 2px; border-radius: 3px; }
+      .ag-line.active {
+        background: rgba(88, 224, 210, 0.13);
+        color: rgba(235, 250, 255, 0.94);
+      }
+      .ag-ln {
+        width: 22px;
+        text-align: right;
+        color: rgba(118, 168, 195, 0.38);
+        user-select: none;
+        flex-shrink: 0;
+      }
+      .ag-kw { color: rgba(132, 222, 255, 0.90); }
+      .ag-str { color: rgba(255, 222, 152, 0.85); }
+      .ag-num { color: rgba(132, 248, 206, 0.88); }
+      .ag-cm { color: rgba(116, 174, 196, 0.52); font-style: italic; }
+
+      /* 左下角小巧开关：一键切换隐藏/显示代码层 + 重播大片 */
+      #aurora-geek-controls {
+        position: fixed;
+        left: 18px;
+        bottom: 18px;
+        z-index: 12;
+        display: none;
+        align-items: center;
+        gap: 8px;
+      }
+      #aurora-geek-controls.visible { display: flex; }
+      .ag-ctrl-btn {
+        pointer-events: auto;
+        cursor: pointer;
+        border: 1px solid rgba(150, 226, 248, 0.28);
+        background: rgba(8, 22, 36, 0.62);
+        backdrop-filter: blur(8px);
+        color: rgba(226, 246, 255, 0.88);
+        font-size: 12px;
+        padding: 6px 12px;
+        border-radius: 999px;
+        transition: background 0.2s, border-color 0.2s, color 0.2s;
+      }
+      .ag-ctrl-btn:hover {
+        background: rgba(18, 52, 74, 0.78);
+        border-color: rgba(130, 242, 224, 0.62);
+        color: #fff;
+      }
+
+      /* 右侧发光花体 Merry Christmas（带流光细下划线） */
+      #aurora-merry-right {
+        position: absolute;
+        right: clamp(28px, 6.5vw, 118px);
+        top: 44%;
+        transform: translateY(-50%) translateX(18px);
+        text-align: center;
+        opacity: 0;
+        transition: opacity 1.1s ease, transform 1.1s ease;
+        user-select: none;
+      }
+      #aurora-merry-right.shown {
+        opacity: 1;
+        transform: translateY(-50%) translateX(0);
+      }
+      .ag-merry-script {
+        font-family: "Snell Roundhand", "Brush Script MT", "Segoe Script", "Apple Chancery", "Georgia", serif;
+        font-style: italic;
+        font-weight: 400;
+        color: #f4fbff;
+        line-height: 1.06;
+        text-shadow:
+          0 0 10px rgba(255, 255, 255, 0.82),
+          0 0 26px rgba(130, 224, 255, 0.55),
+          0 0 54px rgba(80, 195, 235, 0.32);
+      }
+      .ag-merry-top { font-size: clamp(34px, 4.4vw, 66px); letter-spacing: 0.02em; }
+      .ag-merry-bot { font-size: clamp(32px, 4.2vw, 62px); letter-spacing: 0.01em; margin-top: 2px; }
+      .ag-merry-rule {
+        margin: 12px auto 0;
+        width: 82%;
+        height: 1.5px;
+        background: linear-gradient(90deg, transparent 0%, rgba(210, 244, 255, 0.85) 35%, #ffffff 50%, rgba(210, 244, 255, 0.85) 65%, transparent 100%);
+        box-shadow: 0 0 12px rgba(175, 238, 255, 0.8);
+        position: relative;
+      }
+      .ag-merry-rule::after {
+        content: "";
+        position: absolute;
+        left: 50%; top: 50%;
+        width: 6px; height: 6px;
+        transform: translate(-50%, -50%) rotate(45deg);
+        background: #fff;
+        box-shadow: 0 0 10px #fff, 0 0 18px #92e6ff;
+      }
+      @media (max-width: 780px) {
+        #aurora-code-win { display: none; }
+        #aurora-merry-right { right: 50%; top: 18%; transform: translateX(50%); }
+        #aurora-merry-right.shown { transform: translateX(50%); }
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  let hud = document.getElementById('aurora-geek-hud');
+  let ctrlBar = document.getElementById('aurora-geek-controls');
+  if (hud) hud.remove();
+  if (ctrlBar) ctrlBar.remove();
+
+  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const highlightPy = (line) => {
+    const cmIdx = line.indexOf('#');
+    const codePart = cmIdx >= 0 ? line.slice(0, cmIdx) : line;
+    const cmPart = cmIdx >= 0 ? `<span class="ag-cm">${esc(line.slice(cmIdx))}</span>` : '';
+    let h = esc(codePart);
+    h = h.replace(/"([^"]*)"/g, '<span class="ag-str">"$1"</span>');
+    h = h.replace(/\b(import|from|def|return|for|in|if|else|range)\b/g, '<span class="ag-kw">$1</span>');
+    h = h.replace(/\b(\d+(?:\.\d+)?)\b/g, '<span class="ag-num">$1</span>');
+    return h + cmPart;
+  };
+
+  hud = document.createElement('div');
+  hud.id = 'aurora-geek-hud';
+  hud.innerHTML = `
+    <div id="aurora-code-win">
+      <div class="ag-topbar">
+        <div class="ag-dots"><span></span><span></span><span></span></div>
+        <span>christmas_tree.py</span>
+        <span class="ag-gpu-badge"><span class="ag-gpu-dot"></span>GPU 100%</span>
+      </div>
+      <div class="ag-code-viewport">
+        <div class="ag-code-track" id="aurora-code-track">
+          ${PYTHON_CODE_LINES.map((ln, idx) =>
+            `<div class="ag-line" data-line="${idx}"><span class="ag-ln">${idx + 1}</span><span>${highlightPy(ln) || ' '}</span></div>`
+          ).join('')}
+        </div>
+      </div>
+    </div>
+    <div id="aurora-merry-right">
+      <div class="ag-merry-script ag-merry-top">Merry</div>
+      <div class="ag-merry-script ag-merry-bot">Christmas</div>
+      <div class="ag-merry-rule"></div>
+    </div>
+  `;
+
+  ctrlBar = document.createElement('div');
+  ctrlBar.id = 'aurora-geek-controls';
+  ctrlBar.innerHTML = `
+    <button type="button" class="ag-ctrl-btn" id="ag-toggle-code">隐藏代码</button>
+    <button type="button" class="ag-ctrl-btn" id="ag-replay-cinema">重播大片</button>
+    <button type="button" class="ag-ctrl-btn" id="ag-cycle-mood">切换极光色调</button>
+  `;
+
+  document.body.append(hud, ctrlBar);
+
+  const codeWin = hud.querySelector('#aurora-code-win');
+  const codeTrack = hud.querySelector('#aurora-code-track');
+  const merryEl = hud.querySelector('#aurora-merry-right');
+  const toggleCodeBtn = ctrlBar.querySelector('#ag-toggle-code');
+  const replayBtn = ctrlBar.querySelector('#ag-replay-cinema');
+  const moodBtn = ctrlBar.querySelector('#ag-cycle-mood');
+  const lineEls = Array.from(codeTrack.querySelectorAll('.ag-line'));
+
+  let codeHidden = false;
+  let lastActiveLine = -1;
+  toggleCodeBtn.onclick = () => {
+    codeHidden = !codeHidden;
+    codeWin.classList.toggle('collapsed', codeHidden);
+    toggleCodeBtn.textContent = codeHidden ? '显示代码' : '隐藏代码';
+  };
+
+  return {
+    hud,
+    ctrlBar,
+    replayBtn,
+    moodBtn,
+    setVisible(vis) {
+      hud.classList.toggle('visible', Boolean(vis));
+      ctrlBar.classList.toggle('visible', Boolean(vis));
+    },
+    setTitleVisible(show) {
+      merryEl.classList.toggle('shown', Boolean(show));
+    },
+    updateCodeScroll(scrollFrac, highlightLine) {
+      if (codeHidden) return;
+      const maxShift = Math.max(0, codeTrack.scrollHeight - (codeWin.clientHeight - 70));
+      const y = clamp(scrollFrac, 0, 1) * maxShift;
+      codeTrack.style.transform = `translate3d(0, ${(-y).toFixed(1)}px, 0)`;
+      const idx = clamp(Math.floor(highlightLine), 0, lineEls.length - 1);
+      if (idx !== lastActiveLine) {
+        if (lastActiveLine >= 0) lineEls[lastActiveLine]?.classList.remove('active');
+        lineEls[idx]?.classList.add('active');
+        lastActiveLine = idx;
+      }
+    },
+  };
+}
+
+// 3 套电影氛围色调定义（1:1 复刻视频 f_06 冷青极光 -> f_07 暖金紫夜 -> f_10 翡翠极光圆月）
+const MOOD_PRESETS = [
+  {
+    name: '冷青极光冰夜',
+    skyTop: [0.008, 0.022, 0.044],
+    skyHor: [0.018, 0.068, 0.105],
+    auroraA: [0.06, 0.72, 0.72],
+    auroraB: [0.16, 0.42, 0.78],
+    accentLight: [0.68, 0.92, 1.00],
+    warmMix: 0.14,
+    moonAlpha: 0.18,
+    lakeTint: [0.08, 0.34, 0.44],
+  },
+  {
+    name: '暖金紫罗兰星夜',
+    skyTop: [0.024, 0.014, 0.046],
+    skyHor: [0.082, 0.042, 0.118],
+    auroraA: [0.58, 0.28, 0.76],
+    auroraB: [0.82, 0.46, 0.38],
+    accentLight: [1.00, 0.80, 0.48],
+    warmMix: 0.85,
+    moonAlpha: 0.30,
+    lakeTint: [0.28, 0.14, 0.36],
+  },
+  {
+    name: '翡翠极光圆月夜',
+    skyTop: [0.006, 0.028, 0.036],
+    skyHor: [0.020, 0.118, 0.120],
+    auroraA: [0.08, 0.92, 0.74],
+    auroraB: [0.12, 0.62, 0.72],
+    accentLight: [0.72, 1.00, 0.92],
+    warmMix: 0.26,
+    moonAlpha: 1.00,
+    lakeTint: [0.06, 0.48, 0.46],
+  },
+];
+
 export function makeAuroraTreeScene(T, scene) {
-  const rng = seeded(20261207);
+  const rng = seeded(20261225);
   const root = new T.Group();
-  root.name = 'Aurora Crystalline Pine Stage (Exact Preview Master)';
+  root.name = 'Geek Crystalline Wireframe Christmas Stage';
   root.visible = false;
   scene.add(root);
 
   const stagePivot = new T.Group();
   root.add(stagePivot);
 
-  const glowSprite = createSoftGlowSprite(T);
-  const flareRaysTex = createStarFlareRaysTexture(T);
-  const sharpNeedleTex = createSharpIceNeedleTexture(T);
+  const anamorphicTex = createAnamorphicFlareTexture(T, true);
+  const softFlareTex = createAnamorphicFlareTexture(T, false);
+  const bokehSprite = createSoftBokehSprite(T);
 
-  // ==================== 1. 柔和多层竖直琴弦北极光天幕 + 2,400 颗清晰繁星 ====================
-  const auroraSkyUniforms = { uTime: { value: 0 } };
-  const auroraSky = new T.Mesh(
-    new T.PlaneGeometry(84, 42),
+  // 左侧代码滚动层 & 右侧花体 Merry Christmas DOM HUD
+  const geekOverlay = createGeekOverlayDOM();
+
+  // ==================== 1. 三色调流动极光夜空 + 右上亮白圆月横向耀斑 + 2,600 繁星 ====================
+  const skyUniforms = {
+    uTime: { value: 0 },
+    uSkyTop: { value: new T.Vector3(...MOOD_PRESETS[0].skyTop) },
+    uSkyHor: { value: new T.Vector3(...MOOD_PRESETS[0].skyHor) },
+    uAuroraA: { value: new T.Vector3(...MOOD_PRESETS[0].auroraA) },
+    uAuroraB: { value: new T.Vector3(...MOOD_PRESETS[0].auroraB) },
+    uMoonAlpha: { value: 0.18 },
+  };
+  const skyDome = new T.Mesh(
+    new T.PlaneGeometry(92, 46),
     new T.ShaderMaterial({
-      uniforms: auroraSkyUniforms,
+      uniforms: skyUniforms,
       depthWrite: false,
       vertexShader: `
         varying vec2 vUv;
@@ -415,83 +741,72 @@ export function makeAuroraTreeScene(T, scene) {
       `,
       fragmentShader: `
         uniform float uTime;
+        uniform vec3 uSkyTop;
+        uniform vec3 uSkyHor;
+        uniform vec3 uAuroraA;
+        uniform vec3 uAuroraB;
+        uniform float uMoonAlpha;
         varying vec2 vUv;
-        float hash(float n){ return fract(sin(n) * 43758.5453123); }
-        float noise1(float x){
-          float i = floor(x), f = fract(x);
+        float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+        float noise(vec2 p){
+          vec2 i = floor(p), f = fract(p);
           f = f * f * (3.0 - 2.0 * f);
-          return mix(hash(i), hash(i + 1.0), f);
+          return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+                     mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
         }
-        vec3 auroraCurtain(vec2 uv, float baseY, float heightScale, float rayFreq, float phase, float xMin, float xMax, float strength) {
-          float tiltX = uv.x + (uv.x - 0.5) * (uv.y - baseY) * 0.20;
-          float rayWarp = (noise1(tiltX * rayFreq * 0.42 + phase) - 0.5) * 0.042;
-          float dy = (uv.y - (baseY + rayWarp)) / heightScale;
-
-          float env = smoothstep(-0.16, 0.15, dy) * exp(-max(0.0, dy) * 2.55);
-          // 更细腻的竖直琴弦暗纹，杜绝过曝亮绿团
-          float r1 = noise1(tiltX * rayFreq + phase * 1.15);
-          float r2 = noise1(tiltX * rayFreq * 2.45 - phase * 1.6 + 11.3);
-          float r3 = noise1(tiltX * rayFreq * 5.20 + phase * 0.8 + 23.7);
-          float rays = 0.16 + 0.84 * pow(clamp(r1 * 0.48 + r2 * 0.34 + r3 * 0.18, 0.0, 1.0), 1.45);
-
-          float xFade = smoothstep(xMin, xMin + 0.14, uv.x) * smoothstep(xMax, xMax - 0.14, uv.x);
-
-          vec3 cGreen  = vec3(0.14, 0.88, 0.56);
-          vec3 cTeal   = vec3(0.16, 0.72, 0.70);
-          vec3 cPurple = vec3(0.54, 0.30, 0.84);
-          vec3 col = mix(cGreen, cTeal, smoothstep(0.0, 0.26, dy));
-          col = mix(col, cPurple, smoothstep(0.16, 0.66, dy));
-          float bottomEdge = exp(-pow((dy - 0.05) * 5.6, 2.0)) * 0.40;
-          col += cGreen * bottomEdge;
-
-          return col * env * rays * xFade * strength;
+        float fbm(vec2 p){
+          float v = 0.0, a = 0.5;
+          for(int i = 0; i < 4; i++){
+            v += a * noise(p);
+            p = p * 2.03 + vec2(13.1, 7.7);
+            a *= 0.5;
+          }
+          return v;
         }
         void main() {
-          vec3 zenith  = vec3(0.008, 0.020, 0.048);
-          vec3 midSky  = vec3(0.012, 0.032, 0.074);
-          vec3 horizon = vec3(0.018, 0.048, 0.098);
-          vec3 col = mix(horizon, mix(midSky, zenith, smoothstep(0.32, 0.96, vUv.y)), smoothstep(0.18, 0.54, vUv.y));
+          vec3 col = mix(uSkyHor, uSkyTop, smoothstep(0.18, 0.92, vUv.y));
 
-          // 左右对称悬于中上空的柔美极光垂幕（下方留出深蓝星空暗带衬托飘带与星尘！）
-          float lCurve1 = 0.53 + 0.14 * smoothstep(0.34, 0.02, vUv.x) + 0.038 * sin(vUv.x * 10.5 + uTime * 0.16);
-          float lCurve2 = 0.60 + 0.08 * sin(vUv.x * 9.0 + 1.4 - uTime * 0.13);
-          col += auroraCurtain(vUv, lCurve1, 0.27, 62.0, uTime * 0.16,       -0.05, 0.44, 1.06);
-          col += auroraCurtain(vUv, lCurve2, 0.31, 78.0, -uTime * 0.14 + 4.2, 0.05, 0.48, 0.68);
+          // 极光丝绸流雾云带（复刻视频 f_06 / f_07 / f_10 梦幻极光云海！）
+          vec2 q = vec2(vUv.x * 3.8 + uTime * 0.035, vUv.y * 2.4 - uTime * 0.02);
+          float cloud1 = fbm(q + vec2(fbm(q * 1.4), 0.0));
+          float cloud2 = fbm(vec2(vUv.x * 6.2 - uTime * 0.04, vUv.y * 3.1));
+          float bandA = smoothstep(0.30, 0.72, cloud1) * smoothstep(0.22, 0.62, vUv.y) * (1.0 - smoothstep(0.76, 1.0, vUv.y));
+          float bandB = smoothstep(0.38, 0.78, cloud2) * smoothstep(0.36, 0.80, vUv.y);
 
-          float rCurve1 = 0.51 + 0.16 * smoothstep(0.56, 0.98, vUv.x) + 0.042 * sin(vUv.x * 10.0 - 2.0 - uTime * 0.15);
-          float rCurve2 = 0.59 + 0.09 * sin(vUv.x * 8.6 - 1.2 + uTime * 0.12);
-          col += auroraCurtain(vUv, rCurve1, 0.28, 60.0, -uTime * 0.15 + 8.1, 0.56, 1.05, 1.10);
-          col += auroraCurtain(vUv, rCurve2, 0.32, 74.0, uTime * 0.13 + 2.7,  0.52, 0.96, 0.66);
+          // 柔和竖直极光光丝纹理
+          float curtain = 0.45 + 0.55 * noise(vec2(vUv.x * 34.0 + sin(vUv.y * 4.0) * 1.6 + uTime * 0.14, vUv.y * 2.2));
+          col += uAuroraA * bandA * curtain * 0.78;
+          col += uAuroraB * bandB * 0.55;
 
-          float halo = exp(-pow((vUv.x - 0.50) * 3.0, 2.0)) * exp(-pow((vUv.y - 0.62) * 3.6, 2.0));
-          col += vec3(0.06, 0.12, 0.24) * halo * 0.36;
+          // 视频 f_10 右上方翡翠极光中透出的圆月与横向拉丝耀斑
+          vec2 moonPos = vec2(0.68, 0.74);
+          vec2 dm = (vUv - moonPos) * vec2(1.95, 1.0);
+          float mDist = length(dm);
+          float moonDisc = smoothstep(0.036, 0.018, mDist);
+          float moonHalo = exp(-mDist * 9.5) * 0.68 + exp(-mDist * 3.5) * 0.24;
+          float moonStreak = exp(-abs(dm.y) * 95.0) * exp(-abs(dm.x) * 3.2) * 0.72;
+          col += vec3(0.92, 0.99, 1.0) * (moonDisc * 1.15 + moonHalo + moonStreak) * uMoonAlpha;
 
           gl_FragColor = vec4(col, 1.0);
         }
       `,
     })
   );
-  auroraSky.position.set(0, 5.2, -24.0);
-  root.add(auroraSky);
+  skyDome.position.set(0, 6.2, -26.0);
+  root.add(skyDome);
 
-  // 2,400 颗清晰锐利针尖繁星
-  const bgStarN = 2400;
+  // 2,600 颗清晰深空星点
+  const bgStarN = 2600;
   const bgStarGeo = new T.BufferGeometry();
   const bgStarPos = new Float32Array(bgStarN * 3);
-  const bgStarCol = new Float32Array(bgStarN * 3);
   const bgStarSeed = new Float32Array(bgStarN);
   for (let i = 0; i < bgStarN; i++) {
-    bgStarPos[i * 3] = (rng() - 0.5) * 64;
-    bgStarPos[i * 3 + 1] = 1.6 + rng() * 20.5;
-    bgStarPos[i * 3 + 2] = -22.8 + rng() * 5.0;
+    bgStarPos[i * 3] = (rng() - 0.5) * 68;
+    bgStarPos[i * 3 + 1] = 1.0 + rng() * 21.0;
+    bgStarPos[i * 3 + 2] = -24.0 + rng() * 6.0;
     bgStarSeed[i] = rng();
-    const k = i % 6;
-    if (k === 0) { bgStarCol[i * 3] = 0.78; bgStarCol[i * 3 + 1] = 0.92; bgStarCol[i * 3 + 2] = 1.0; }
-    else if (k === 1) { bgStarCol[i * 3] = 1.0; bgStarCol[i * 3 + 1] = 0.95; bgStarCol[i * 3 + 2] = 0.84; }
-    else { bgStarCol[i * 3] = 0.92; bgStarCol[i * 3 + 1] = 0.97; bgStarCol[i * 3 + 2] = 1.0; }
   }
   bgStarGeo.setAttribute('position', new T.BufferAttribute(bgStarPos, 3));
-  bgStarGeo.setAttribute('color', new T.BufferAttribute(bgStarCol, 3));
   bgStarGeo.setAttribute('aSeed', new T.BufferAttribute(bgStarSeed, 1));
   const bgStarUniforms = { uTime: { value: 0 }, uPixelRatio: { value: 1.5 } };
   root.add(new T.Points(bgStarGeo, new T.ShaderMaterial({
@@ -501,54 +816,66 @@ export function makeAuroraTreeScene(T, scene) {
     blending: T.AdditiveBlending,
     vertexShader: `
       attribute float aSeed;
-      attribute vec3 color;
       uniform float uTime;
       uniform float uPixelRatio;
       varying float vA;
-      varying vec3 vCol;
       void main() {
-        float tw = 0.45 + 0.55 * sin(uTime * (1.1 + aSeed * 3.4) + aSeed * 50.0);
-        vA = tw * (0.38 + 0.62 * pow(aSeed, 1.35));
-        vCol = color;
+        float tw = 0.42 + 0.58 * sin(uTime * (1.2 + aSeed * 3.2) + aSeed * 48.0);
+        vA = tw * (0.35 + 0.65 * pow(aSeed, 1.4));
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * mv;
-        gl_PointSize = clamp((1.2 + pow(aSeed, 3.0) * 3.3) * uPixelRatio, 1.1, 4.8);
+        gl_PointSize = clamp((1.2 + pow(aSeed, 3.0) * 3.0) * uPixelRatio, 1.1, 4.4);
       }
     `,
     fragmentShader: `
       varying float vA;
-      varying vec3 vCol;
       void main() {
         vec2 d = gl_PointCoord - 0.5;
-        float c = exp(-dot(d, d) * 16.0);
-        gl_FragColor = vec4(vCol, c * vA);
+        gl_FragColor = vec4(0.88, 0.96, 1.0, exp(-dot(d, d) * 16.0) * vA);
       }
     `,
   })));
 
-  // ==================== 2. 丝绒平滑深蓝镜面冰湖 + 柔和极光倒影 + 4 圈极纤细同心光环 ====================
-  const iceLakeUniforms = {
+  // ==================== 2. 真实平面水波镜面冰湖（Planar Reflection RenderTarget + 横向水波扭曲！） ====================
+  const reflectTarget = new T.WebGLRenderTarget(1024, 512, {
+    minFilter: T.LinearFilter,
+    magFilter: T.LinearFilter,
+    format: T.RGBAFormat,
+  });
+  const reflectCamera = new T.PerspectiveCamera(40, 16 / 9, 0.1, 120);
+
+  const lakeUniforms = {
+    uReflectMap: { value: reflectTarget.texture },
     uTime: { value: 0 },
-    uBaseLevel: { value: 0 },
-    uRippleAge: { value: 10.0 },
-    uTreeGlow: { value: 0 },
+    uLakeTint: { value: new T.Vector3(...MOOD_PRESETS[0].lakeTint) },
+    uLightUp: { value: 0 },
   };
-  const iceLake = new T.Mesh(
-    new T.PlaneGeometry(68, 48),
+  const iceLakeMesh = new T.Mesh(
+    new T.PlaneGeometry(76, 52),
     new T.ShaderMaterial({
-      uniforms: iceLakeUniforms,
+      uniforms: lakeUniforms,
       transparent: true,
       depthWrite: false,
       vertexShader: `
         varying vec2 vUv;
-        void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+        varying vec4 vClipPos;
+        varying vec3 vWorldPos;
+        void main() {
+          vUv = uv;
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          vClipPos = projectionMatrix * viewMatrix * wp;
+          gl_Position = vClipPos;
+        }
       `,
       fragmentShader: `
+        uniform sampler2D uReflectMap;
         uniform float uTime;
-        uniform float uBaseLevel;
-        uniform float uRippleAge;
-        uniform float uTreeGlow;
+        uniform vec3 uLakeTint;
+        uniform float uLightUp;
         varying vec2 vUv;
+        varying vec4 vClipPos;
+        varying vec3 vWorldPos;
         float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float noise(vec2 p){
           vec2 i = floor(p), f = fract(p);
@@ -557,572 +884,284 @@ export function makeAuroraTreeScene(T, scene) {
                      mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
         }
         void main() {
-          vec2 p = (vUv - 0.5) * vec2(68.0, 48.0);
-          float r = length(p);
-          float fade = exp(-r * 0.052);
+          // 屏幕空间实时镜像采样 UV + 细腻横向冰湖水波正弦扰动（1:1 复刻 f_06 / f_07 / f_10 波动倒影！）
+          vec2 ndc = (vClipPos.xy / max(0.0001, vClipPos.w)) * 0.5 + 0.5;
+          float dist = length(vWorldPos.xz);
+          float rippleAmp = 0.005 + 0.008 * smoothstep(0.0, 9.0, dist);
+          float waveX = sin(vWorldPos.z * 9.5 + uTime * 2.3) * rippleAmp
+                      + sin(vWorldPos.z * 21.0 - uTime * 1.7 + vWorldPos.x * 1.6) * rippleAmp * 0.48;
+          float waveY = cos(vWorldPos.z * 14.0 - uTime * 1.9) * rippleAmp * 0.35;
 
-          // 极平滑宽柔的冰湖微澜（彻底去除机械密集横条纹，复刻图二平滑黑曜石蓝冰镜！）
-          float w1 = noise(vec2(p.x * 0.32 + sin(p.y * 0.35) * 0.6, p.y * 1.45 + uTime * 0.16));
-          float w2 = noise(vec2(p.x * 0.85, p.y * 3.80 - uTime * 0.12));
-          float softRipple = 0.58 + 0.42 * (w1 * 0.68 + w2 * 0.32);
+          // 倒置相机渲染的镜像帧，屏幕空间垂直坐标翻转即为完美对齐的真实倒影！
+          vec2 refUv = vec2(clamp(ndc.x + waveX, 0.002, 0.998), clamp(1.0 - ndc.y + waveY, 0.002, 0.998));
+          vec3 refCol = texture2D(uReflectMap, refUv).rgb;
 
-          // 预览图同款深邃午夜蓝黑镜面冰湖（压深底色杜绝发亮青地板感！）
-          vec3 deepLake = mix(vec3(0.005, 0.014, 0.038), vec3(0.014, 0.036, 0.082), smoothstep(14.0, 1.2, r) * softRipple);
+          // 冰湖水面横向镜面波纹光泽与色调反光
+          float waterTex = noise(vec2(vWorldPos.x * 0.72, vWorldPos.z * 4.8 + uTime * 0.28)) * 0.6
+                         + noise(vec2(vWorldPos.x * 2.10, vWorldPos.z * 12.0 - uTime * 0.20)) * 0.4;
+          float fresnel = smoothstep(26.0, 1.5, dist);
+          vec3 lakeBase = uLakeTint * (0.14 + 0.34 * waterTex) * fresnel;
 
-          // 左右两翼温润宽柔的翡翠绿极光水波倒影（降低高频横条纹，复刻预览图沉静润泽冰镜！）
-          float lGlow = exp(-pow((p.x + 4.8) * 0.25, 2.0)) * exp(-pow((p.y - 0.6) * 0.20, 2.0));
-          float rGlow = exp(-pow((p.x - 5.2) * 0.24, 2.0)) * exp(-pow((p.y - 0.2) * 0.20, 2.0));
-          float ripMod = 0.50 + 0.50 * (noise(vec2(p.x * 0.65, p.y * 3.2 + uTime * 0.18)) * 0.65 + noise(vec2(p.x * 1.4, p.y * 6.5 - uTime * 0.14)) * 0.35);
-          vec3 auroraRef = (vec3(0.08, 0.68, 0.44) * (lGlow + rGlow) + vec3(0.14, 0.32, 0.64) * (lGlow + rGlow) * 0.45) * ripMod;
+          // 底部线框礼盒与树底在水面投下的冰青冷光池
+          float basePool = exp(-dist * dist * 0.14) * (0.18 + 0.42 * uLightUp);
+          vec3 col = lakeBase + refCol * (0.68 + 0.24 * waterTex) * smoothstep(28.0, 1.0, dist) + uLakeTint * basePool;
 
-          // 正中央冰晶树冠投射在冰镜上的清透银蓝垂直倒影
-          float crownRef = exp(-pow(p.x * 0.58, 2.0)) * exp(-abs(p.y) * 0.20);
-          vec3 treeRef = vec3(0.36, 0.64, 0.92) * crownRef * ripMod * uTreeGlow * 0.62;
-
-          // 圆心附近极轻柔的蓝冰微光
-          vec3 baseGlow = vec3(0.18, 0.48, 0.76) * exp(-r * r * 0.16) * uBaseLevel * 0.20;
-
-          // 4 圈极纤细清脆青白同心椭圆光环（精准复刻图二环距与纤细度！）
-          float fineRings = 0.0;
-          float radii[4];
-          radii[0] = 2.04;
-          radii[1] = 2.52;
-          radii[2] = 3.06;
-          radii[3] = 3.64;
-          for (int i = 0; i < 4; i++) {
-            float rad = radii[i] + sin(uTime * 0.60 - float(i)) * 0.012;
-            float thin = exp(-pow((r - rad) * 46.0, 2.0));
-            float softGlow = exp(-pow((r - rad) * 9.5, 2.0)) * 0.18;
-            fineRings += (thin * 1.08 + softGlow) * (1.0 - float(i) * 0.08);
-          }
-
-          // ① 星珠滴落激起的水波涟漪（在 2.6 秒内平滑消散，绝不在树长成后在屏幕边角留下多余孤线！）
-          float dropRipple = 0.0;
-          if (uRippleAge < 2.8) {
-            for (int k = 0; k < 4; k++) {
-              float tRing = uRippleAge - float(k) * 0.18;
-              if (tRing > 0.0) {
-                float rad = tRing * 2.45;
-                dropRipple += exp(-pow((r - rad) * 16.0, 2.0)) * exp(-tRing * 1.95) * (1.22 - float(k) * 0.20);
-              }
-            }
-          }
-
-          vec3 ringCol = vec3(0.72, 0.96, 1.0) * (fineRings * uBaseLevel + dropRipple);
-          vec3 col = (deepLake + auroraRef * 0.85 + treeRef + baseGlow) * fade + ringCol;
-          float alpha = clamp(fade * 0.97 + (fineRings * uBaseLevel + dropRipple) * 0.92, 0.0, 0.99);
+          float alpha = clamp(smoothstep(34.0, 2.0, dist) * 0.96, 0.0, 0.98);
           gl_FragColor = vec4(col, alpha);
         }
       `,
     })
   );
-  iceLake.rotation.x = -Math.PI / 2;
-  iceLake.position.y = 0.01;
-  root.add(iceLake);
+  iceLakeMesh.rotation.x = -Math.PI / 2;
+  iceLakeMesh.position.y = 0.0;
+  root.add(iceLakeMesh);
 
-  // ① 空中滴落激起涟漪的晶莹星珠
-  const dropStarMat = new T.SpriteMaterial({
-    map: flareRaysTex,
-    color: 0xe6f9ff,
-    transparent: true,
-    opacity: 0,
-    blending: T.AdditiveBlending,
-    depthWrite: false,
-  });
-  const dropStar = new T.Sprite(dropStarMat);
-  dropStar.scale.set(0.95, 0.95, 1);
-  dropStar.visible = false;
-  root.add(dropStar);
+  // ==================== 3. 95,000 颗 GPU 枝骨冷杉冰晶点云（未点亮冷暗银青 -> 光束扫过逐层璀璨点亮！） ====================
+  const treeBaseY = 0.38;
+  const treeH = 5.15;
+  const treeBaseR = 2.08;
+  const pointCount = 95000;
 
-  // ==================== 3. 4 层写实结晶圣诞树（清晰覆霜冰晶树根 + 真实分叉枝骨 + 丰盈冷银高镂空冰针 + 28,000 沿枝碎冰点云！） ====================
-  const treeBaseY = 0.68; // 底部留出清晰可见的覆霜冰晶短树干与树根，稳稳扎根在冰湖圆心！
-  const treeTopY = 5.20;
-  const treeH = treeTopY - treeBaseY; // 4.52
-  const treeBaseR = 1.60;
+  const pPos = new Float32Array(pointCount * 3);
+  const pNormH = new Float32Array(pointCount);
+  const pSeed = new Float32Array(pointCount);
+  const pKind = new Float32Array(pointCount); // 0: 深冷针叶点, 1: 银白霜尖点, 2: 暖金/极光星灯点
 
-  // 3A. 清晰立体覆霜冰晶短树干与微张树根（高度 1.65，下端扎根冰面清晰可见、上端自然隐入茂密冰针树冠！）
-  const trunkUniforms = { uGrowth: { value: 0 }, uTime: { value: 0 } };
-  const trunkGeo = createFrostedTrunkWithRootsGeometry(T, 1.65);
-  const trunkMat = new T.ShaderMaterial({
-    uniforms: trunkUniforms,
-    vertexShader: `
-      varying vec3 vNormalW;
-      varying vec3 vWorldPos;
-      varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vWorldPos = wp.xyz;
-        vNormalW = normalize(mat3(modelMatrix) * normal);
-        gl_Position = projectionMatrix * viewMatrix * wp;
-      }
-    `,
-    fragmentShader: `
-      uniform float uGrowth;
-      uniform float uTime;
-      varying vec3 vNormalW;
-      varying vec3 vWorldPos;
-      varying vec2 vUv;
-      void main() {
-        // 随树生长率先从水面长出树根与树干
-        float trunkProgress = clamp(uGrowth * 2.8, 0.0, 1.0);
-        if (vUv.y > trunkProgress + 0.02) discard;
-        vec3 V = normalize(cameraPosition - vWorldPos);
-        float ndv = clamp(abs(dot(normalize(vNormalW), V)), 0.0, 1.0);
-        float fresnel = pow(1.0 - ndv, 1.65);
-        // 立体覆霜树皮纵纹与细碎冰晶微闪
-        float frostBark = 0.5 + 0.5 * sin(vUv.x * 48.0 + sin(vUv.y * 26.0) * 1.6);
-        float frostSpeck = pow(max(0.0, sin(vWorldPos.x * 54.0 + vWorldPos.y * 46.0) * cos(vWorldPos.z * 52.0)), 8.0);
-        vec3 deepCore  = vec3(0.07, 0.21, 0.44);
-        vec3 frostMid  = vec3(0.36, 0.64, 0.88);
-        vec3 frostEdge = vec3(0.90, 0.97, 1.00);
-        vec3 col = mix(deepCore, frostMid, frostBark * 0.68);
-        col = mix(col, frostEdge, fresnel * 0.84);
-        col += vec3(0.95, 0.99, 1.0) * frostSpeck * 0.55;
-        // 树根入水处轻柔承接同心光环冷青反光
-        float rootGlow = exp(-vWorldPos.y * 4.2) * 0.30;
-        col += vec3(0.48, 0.86, 1.0) * rootGlow;
-        gl_FragColor = vec4(col, 1.0);
-      }
-    `,
-  });
-  const trunkMesh = new T.Mesh(trunkGeo, trunkMat);
-  trunkMesh.visible = false;
-  stagePivot.add(trunkMesh);
-
-  // 树根下方柔和冰晶水波光晕（托出树根与水面接触感）
-  const rootHalo = new T.Sprite(new T.SpriteMaterial({
-    map: glowSprite,
-    color: 0x74c6ff,
-    transparent: true,
-    opacity: 0,
-    blending: T.AdditiveBlending,
-    depthWrite: false,
-  }));
-  rootHalo.position.set(0, 0.24, 0.02);
-  rootHalo.scale.set(1.55, 0.68, 1);
-  root.add(rootHalo);
-
-  // 3B. 黄金螺旋连续无分层生成 145 根真实 3D 分叉松枝（彻底消灭一圈圈“水平千层蛋糕层”！还原预览图自然斜向放射、嶙峋通透的冷杉轮廓！）
-  const totalMainBranches = 145;
-  const branchCurves = [];
-  const skeletonPosList = [];
-  const skeletonUList = [];
-
-  for (let bIdx = 0; bIdx < totalMainBranches; bIdx++) {
-    // 偏向中下层自然密实、越往上越纤秀尖锐的连续高度分布（无任何水平层级台阶！）
-    const rawF = bIdx / (totalMainBranches - 1);
-    const u = clamp(Math.pow(rawF, 1.18) + (rng() - 0.5) * 0.045, 0.0, 0.98);
-    // 底部中央微微上拱留出清晰可见的覆霜冰晶树根窗口，外侧枝梢自然舒展参差
-    const baseY = treeBaseY + u * (treeH - 0.12);
-    const tierEnvelope = Math.pow(1.0 - u, 0.90) * (0.86 + 0.24 * rng());
-    const bLen = Math.max(0.16, treeBaseR * tierEnvelope);
-
-    // 黄金角螺旋排布（完全打破水平对齐！）
-    const yawA = bIdx * 2.3999632 + (rng() - 0.5) * 0.42;
-    const dirX = Math.cos(yawA);
-    const dirZ = Math.sin(yawA);
-
-    // 预览图核心松枝形态：每一根枝条都带着自然的斜向上仰角（约 14° ~ 40°），枝梢轻盈微扬！
-    const liftSlope = mix(0.14, 0.52, u) + (rng() - 0.5) * 0.14;
-    const p0 = new T.Vector3(dirX * 0.05, baseY, dirZ * 0.05);
-    const p1 = new T.Vector3(dirX * bLen * 0.42, baseY + bLen * liftSlope * 0.28 - 0.03 * (1 - u), dirZ * bLen * 0.42);
-    const p2 = new T.Vector3(dirX * bLen * 0.78, baseY + bLen * liftSlope * 0.72, dirZ * bLen * 0.78);
-    const p3 = new T.Vector3(dirX * bLen,        baseY + bLen * liftSlope, dirZ * bLen);
-
-    const curve = new T.CatmullRomCurve3([p0, p1, p2, p3]);
-    const segs = 5;
-    const pts = curve.getPoints(segs);
-    branchCurves.push({ curve, pts, u, len: bLen, yaw: yawA });
-
-    for (let s = 0; s < segs; s++) {
-      skeletonPosList.push(pts[s].x, pts[s].y, pts[s].z, pts[s + 1].x, pts[s + 1].y, pts[s + 1].z);
-      skeletonUList.push(u, u);
-    }
-
-    // 较长主枝斜向上分出立体二级小枝杈（营造丰富参差的立体雪松碎轮廓！）
-    if (bLen > 0.38) {
-      for (const frac of [0.36, 0.65]) {
-        const origin = curve.getPoint(frac);
-        for (const side of [-1, 1]) {
-          const subYaw = yawA + side * (0.45 + rng() * 0.30);
-          const subLen = bLen * (1.0 - frac) * (0.56 + rng() * 0.30);
-          const subLift = (0.24 + rng() * 0.26) * subLen;
-          const sp1 = new T.Vector3(
-            origin.x + Math.cos(subYaw) * subLen * 0.52,
-            origin.y + subLift * 0.45,
-            origin.z + Math.sin(subYaw) * subLen * 0.52
-          );
-          const sp2 = new T.Vector3(
-            origin.x + Math.cos(subYaw) * subLen,
-            origin.y + subLift,
-            origin.z + Math.sin(subYaw) * subLen
-          );
-          const subCurve = new T.CatmullRomCurve3([origin, sp1, sp2]);
-          branchCurves.push({ curve: subCurve, pts: subCurve.getPoints(4), u, len: subLen, yaw: subYaw, isSub: true });
-          skeletonPosList.push(origin.x, origin.y, origin.z, sp2.x, sp2.y, sp2.z);
-          skeletonUList.push(u, u);
-        }
-      }
+  // 先构建 11 层自然微垂冷杉主枝骨架（精确呼应视频里 christmas_tree.py 的 tiers=11 & droop=-0.25 枝骨算法！）
+  const tiers = 11;
+  const spines = [];
+  for (let tier = 0; tier < tiers; tier++) {
+    const uBase = tier / (tiers - 1);
+    const nBranches = Math.max(5, Math.round(mix(14, 5, Math.pow(uBase, 0.72))));
+    for (let b = 0; b < nBranches; b++) {
+      const u = clamp(uBase + (rng() - 0.5) * 0.06, 0, 0.98);
+      const y0 = treeBaseY + u * (treeH - 0.12);
+      const reach = Math.max(0.14, treeBaseR * Math.pow(1.0 - u, 0.86) * (0.84 + rng() * 0.28));
+      const ang = (b / nBranches) * Math.PI * 2 + tier * 0.85 + (rng() - 0.5) * 0.32;
+      spines.push({ u, y0, reach, ang });
     }
   }
 
-  // 3D 深海冰蓝枝骨线网（增强枝隙骨骼真实感）
-  const skelGeo = new T.BufferGeometry();
-  skelGeo.setAttribute('position', new T.Float32BufferAttribute(skeletonPosList, 3));
-  skelGeo.setAttribute('aU', new T.Float32BufferAttribute(skeletonUList, 1));
-  const skelUniforms = { uGrowth: { value: 0 } };
-  const skelLines = new T.LineSegments(skelGeo, new T.ShaderMaterial({
-    uniforms: skelUniforms,
-    transparent: true,
-    depthWrite: false,
-    vertexShader: `
-      attribute float aU;
-      uniform float uGrowth;
-      varying float vVis;
-      void main() {
-        vVis = 1.0 - smoothstep(uGrowth - 0.08, uGrowth + 0.02, aU);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: `
-      varying float vVis;
-      void main() {
-        if (vVis <= 0.01) discard;
-        gl_FragColor = vec4(0.10, 0.28, 0.50, vVis * 0.72);
-      }
-    `,
-  }));
-  stagePivot.add(skelLines);
+  for (let i = 0; i < pointCount; i++) {
+    const isFairy = i >= pointCount * 0.92;
+    let x, y, z, uH, kind;
 
-  // 3C. 2,100 簇微缩尖锐高镂空「结晶冰刺松针」（严格沿真实枝骨生长 + Radial AO 压低大面积死白！）
-  const sprigGeo = createMicroSprigGeometry(T);
-  const sprigMeta = [];
-  const tmpBranchPt = new T.Vector3();
-  const tmpBranchTan = new T.Vector3();
-
-  for (const br of branchCurves) {
-    const countOnBranch = br.isSub
-      ? Math.max(3, Math.round(br.len * 9.5))
-      : Math.max(6, Math.round(br.len * 13.5));
-    for (let k = 0; k < countOnBranch; k++) {
-      const f = (k + 0.20 + rng() * 0.55) / countOnBranch;
-      br.curve.getPoint(clamp(f, 0.05, 1.0), tmpBranchPt);
-      br.curve.getTangent(clamp(f, 0.05, 1.0), tmpBranchTan).normalize();
-
-      const radialApprox = clamp(Math.hypot(tmpBranchPt.x, tmpBranchPt.z) / Math.max(0.18, treeBaseR * Math.pow(1 - br.u, 0.88)), 0.0, 1.15);
-      const sideJitter = (k % 2 === 0 ? 1 : -1) * (0.35 + rng() * 0.55);
-      const sprigYaw = br.yaw + sideJitter;
-      // 自由斜向放射张角（30°~68° 自然散开，绝不形成水平饼层！）
-      const pitch = mix(0.88, 0.36, br.u) - f * 0.16 + (rng() - 0.5) * 0.42;
-      const sc = mix(0.64, 0.26, Math.pow(br.u, 0.78)) * mix(1.04, 0.66, f) * (0.76 + rng() * 0.40);
-
-      sprigMeta.push({
-        x: tmpBranchPt.x + (rng() - 0.5) * 0.06,
-        y: tmpBranchPt.y + (rng() - 0.5) * 0.05,
-        z: tmpBranchPt.z + (rng() - 0.5) * 0.06,
-        yaw: sprigYaw,
-        pitch,
-        roll: (rng() - 0.5) * 0.65,
-        sc,
-        u: br.u,
-        radial: radialApprox,
-        branchFrac: f,
-        seed: rng(),
-      });
-    }
-  }
-  // 树顶尖梢加 36 簇纤细直立冰针直托八芒星
-  for (let i = 0; i < 36; i++) {
-    const f = i / 36;
-    const a = i * 2.39996;
-    const r = (1 - f) * 0.16;
-    sprigMeta.push({
-      x: Math.cos(a) * r,
-      y: treeTopY - 0.48 + f * 0.46,
-      z: Math.sin(a) * r,
-      yaw: a,
-      pitch: 0.24 + (1 - f) * 0.32,
-      roll: (rng() - 0.5) * 0.4,
-      sc: mix(0.32, 0.15, f),
-      u: 0.90 + f * 0.10,
-      radial: 0.72 + f * 0.28,
-      branchFrac: 0.8,
-      seed: rng(),
-    });
-  }
-
-  const actualSprigCount = sprigMeta.length;
-  const sprigRadialArr = new Float32Array(actualSprigCount);
-  const sprigTierArr = new Float32Array(actualSprigCount);
-  const sprigSeedArr = new Float32Array(actualSprigCount);
-  for (let i = 0; i < actualSprigCount; i++) {
-    sprigRadialArr[i] = sprigMeta[i].radial;
-    sprigTierArr[i] = sprigMeta[i].u;
-    sprigSeedArr[i] = sprigMeta[i].seed;
-  }
-  sprigGeo.setAttribute('aRadial', new T.InstancedBufferAttribute(sprigRadialArr, 1));
-  sprigGeo.setAttribute('aTierU', new T.InstancedBufferAttribute(sprigTierArr, 1));
-  sprigGeo.setAttribute('aSeed', new T.InstancedBufferAttribute(sprigSeedArr, 1));
-
-  const sprigUniforms = {
-    uMap: { value: sharpNeedleTex },
-    uTime: { value: 0 },
-    uTopLight: { value: 0 },
-  };
-  const sprigMat = new T.ShaderMaterial({
-    uniforms: sprigUniforms,
-    side: T.DoubleSide,
-    vertexShader: `
-      attribute float aRadial;
-      attribute float aTierU;
-      attribute float aSeed;
-      varying vec2 vUv;
-      varying float vRadial;
-      varying float vTierU;
-      varying float vSeed;
-      varying vec3 vWorldPos;
-      void main() {
-        vUv = uv;
-        vRadial = aRadial;
-        vTierU = aTierU;
-        vSeed = aSeed;
-        vec4 lp = vec4(position, 1.0);
-        #ifdef USE_INSTANCING
-          lp = instanceMatrix * lp;
-        #endif
-        vec4 wp = modelMatrix * lp;
-        vWorldPos = wp.xyz;
-        gl_Position = projectionMatrix * viewMatrix * wp;
-      }
-    `,
-    fragmentShader: `
-      uniform sampler2D uMap;
-      uniform float uTime;
-      uniform float uTopLight;
-      varying vec2 vUv;
-      varying float vRadial;
-      varying float vTierU;
-      varying float vSeed;
-      varying vec3 vWorldPos;
-      void main() {
-        vec4 tex = texture2D(uMap, vUv);
-        // 低阈值 alpha 裁切 + 关闭 Mipmap：保证每一根冰霜松针 100% 清晰可见、绝不被吞没！
-        if (tex.a < 0.09) discard;
-
-        // 3D 有机斑驳结晶明暗起伏（打破均匀亮度，还原预览图冷蓝阴影与碎钻白斑驳交错的真雾凇质感！）
-        float radialAO = smoothstep(0.10, 0.94, vRadial);
-        float mottle = 0.5 + 0.5 * sin(vWorldPos.x * 4.6 + sin(vWorldPos.y * 3.8)) * cos(vWorldPos.z * 4.4 + vWorldPos.y * 2.9);
-        float tipGrad  = clamp(radialAO * 0.48 + vUv.y * 0.38 + mottle * 0.22, 0.0, 1.0);
-
-        vec3 cAbyssIce  = vec3(0.05, 0.17, 0.38);
-        vec3 cSteelBlue = vec3(0.32, 0.58, 0.84);
-        vec3 cSilverIce = vec3(0.74, 0.89, 0.98);
-        vec3 cDiamond   = vec3(0.98, 0.99, 1.00);
-
-        vec3 col = mix(cAbyssIce, cSteelBlue, smoothstep(0.06, 0.46, tipGrad));
-        col = mix(col, cSilverIce, smoothstep(0.42, 0.78, tipGrad));
-        col = mix(col, cDiamond, smoothstep(0.72, 0.98, tipGrad) * smoothstep(0.45, 0.92, tex.r));
-
-        col *= mix(0.62, 1.18, tex.r);
-
-        float zDepth = smoothstep(-1.2, 1.4, vWorldPos.z);
-        col *= mix(0.60, 1.10, zDepth);
-
-        float topWash = smoothstep(0.55, 1.0, vTierU) * (0.18 + uTopLight * 0.24);
-        col += vec3(0.68, 0.86, 1.0) * topWash * vUv.y;
-
-        float facet = pow(max(0.0, sin(vWorldPos.x * 36.0 + vWorldPos.y * 42.0 + uTime * 2.2 + vSeed * 50.0)
-                                   * cos(vWorldPos.z * 32.0 - uTime * 1.8 + vSeed * 31.0)), 12.0);
-        col += vec3(1.0) * facet * tipGrad * 0.90;
-
-        gl_FragColor = vec4(col, 1.0);
-      }
-    `,
-  });
-  const sprigInst = new T.InstancedMesh(sprigGeo, sprigMat, actualSprigCount);
-  sprigInst.frustumCulled = false;
-  stagePivot.add(sprigInst);
-  const sprigDummy = new T.Object3D();
-
-  // 3D. 28,000 颗精确沿着真实 3D 分叉松枝生长的「微米级冰霜碎钻点云」（赋予图二摄影级毛茸茸碎冰质感！）
-  const crystalN = 28000;
-  const crystalGeo = new T.BufferGeometry();
-  const crystalPos = new Float32Array(crystalN * 3);
-  const crystalCol = new Float32Array(crystalN * 3);
-  const crystalU = new Float32Array(crystalN);
-  const crystalSeed = new Float32Array(crystalN);
-  const cTmp = new T.Vector3();
-
-  for (let i = 0; i < crystalN; i++) {
-    const br = branchCurves[Math.floor(rng() * branchCurves.length)];
-    // 偏向枝中后段至梢头结满浓密细碎冰晶
-    const f = Math.pow(rng(), 0.72);
-    br.curve.getPoint(f, cTmp);
-    const spread = (0.025 + rng() * 0.14) * mix(1.0, 0.45, br.u);
-    const ang = rng() * Math.PI * 2;
-    const phi = (rng() - 0.5) * Math.PI;
-    crystalPos[i * 3] = cTmp.x + Math.cos(ang) * Math.cos(phi) * spread;
-    crystalPos[i * 3 + 1] = cTmp.y + Math.sin(phi) * spread * 0.75;
-    crystalPos[i * 3 + 2] = cTmp.z + Math.sin(ang) * Math.cos(phi) * spread;
-    crystalU[i] = br.u;
-    crystalSeed[i] = rng();
-
-    // 越靠近梢头越晶莹钻白，靠内层呈通透冷冰蓝
-    const bright = clamp(f * 0.75 + rng() * 0.35, 0, 1);
-    if (bright > 0.72) {
-      crystalCol[i * 3] = 0.94; crystalCol[i * 3 + 1] = 0.98; crystalCol[i * 3 + 2] = 1.0;
-    } else if (bright > 0.38) {
-      crystalCol[i * 3] = 0.56; crystalCol[i * 3 + 1] = 0.80; crystalCol[i * 3 + 2] = 0.98;
+    if (isFairy) {
+      // 8% 镶嵌在树身外表面的璀璨星灯点（冷白 / 暖金，随色调变幻！）
+      uH = Math.pow(rng(), 0.86);
+      const r = treeBaseR * Math.pow(1.0 - uH, 0.86) * (0.86 + rng() * 0.20);
+      const a = rng() * Math.PI * 2;
+      x = Math.cos(a) * r;
+      y = treeBaseY + uH * treeH;
+      z = Math.sin(a) * r;
+      kind = 2.0;
+    } else if (i < pointCount * 0.82) {
+      // 82% 沿 11 层自然下垂枝骨精确采样的高密度冷杉松针微粒
+      const sp = spines[Math.floor(rng() * spines.length)];
+      const s = Math.pow(rng(), 0.74); // 偏向枝中后段与梢头
+      const droop = -0.22 * s * s * sp.reach;
+      const spread = (0.07 + 0.24 * (1.0 - s * 0.58)) * mix(1.0, 0.42, sp.u);
+      const sideA = rng() * Math.PI * 2;
+      const rr = Math.sqrt(rng()) * spread;
+      const bx = Math.cos(sp.ang) * sp.reach * s;
+      const bz = Math.sin(sp.ang) * sp.reach * s;
+      x = bx + Math.cos(sideA) * rr;
+      y = sp.y0 + droop + (rng() - 0.5) * spread * 0.88;
+      z = bz + Math.sin(sideA) * rr;
+      uH = clamp((y - treeBaseY) / treeH, 0, 1);
+      kind = s > 0.66 ? 1.0 : 0.0;
     } else {
-      crystalCol[i * 3] = 0.24; crystalCol[i * 3 + 1] = 0.52; crystalCol[i * 3 + 2] = 0.82;
+      // 10% 树芯立体体积雾粒（填实深邃轮廓，防止镂空透底）
+      uH = Math.pow(rng(), 0.84);
+      const r = treeBaseR * Math.pow(1.0 - uH, 0.88) * Math.sqrt(rng()) * 0.76;
+      const a = rng() * Math.PI * 2;
+      x = Math.cos(a) * r;
+      y = treeBaseY + uH * treeH;
+      z = Math.sin(a) * r;
+      kind = 0.0;
     }
+
+    pPos[i * 3] = x;
+    pPos[i * 3 + 1] = y;
+    pPos[i * 3 + 2] = z;
+    pNormH[i] = uH;
+    pSeed[i] = rng();
+    pKind[i] = kind;
   }
-  crystalGeo.setAttribute('position', new T.BufferAttribute(crystalPos, 3));
-  crystalGeo.setAttribute('color', new T.BufferAttribute(crystalCol, 3));
-  crystalGeo.setAttribute('aU', new T.BufferAttribute(crystalU, 1));
-  crystalGeo.setAttribute('aSeed', new T.BufferAttribute(crystalSeed, 1));
-  const crystalUniforms = { uTime: { value: 0 }, uGrowth: { value: 0 }, uPixelRatio: { value: 1.5 } };
-  const crystalPts = new T.Points(crystalGeo, new T.ShaderMaterial({
-    uniforms: crystalUniforms,
+
+  const treeGeo = new T.BufferGeometry();
+  treeGeo.setAttribute('position', new T.BufferAttribute(pPos, 3));
+  treeGeo.setAttribute('aU', new T.BufferAttribute(pNormH, 1));
+  treeGeo.setAttribute('aSeed', new T.BufferAttribute(pSeed, 1));
+  treeGeo.setAttribute('aKind', new T.BufferAttribute(pKind, 1));
+
+  const treeUniforms = {
+    uTime: { value: 0 },
+    uLightUp: { value: 0 }, // 0 -> 1.15 自下而上随螺旋光束点亮整棵树！
+    uPixelRatio: { value: 1.5 },
+    uAccent: { value: new T.Vector3(...MOOD_PRESETS[0].accentLight) },
+    uWarmMix: { value: MOOD_PRESETS[0].warmMix },
+  };
+  const treePoints = new T.Points(treeGeo, new T.ShaderMaterial({
+    uniforms: treeUniforms,
     transparent: true,
     depthWrite: false,
     blending: T.AdditiveBlending,
     vertexShader: `
       attribute float aU;
       attribute float aSeed;
-      attribute vec3 color;
+      attribute float aKind;
       uniform float uTime;
-      uniform float uGrowth;
+      uniform float uLightUp;
       uniform float uPixelRatio;
-      varying float vAlpha;
+      uniform vec3 uAccent;
+      uniform float uWarmMix;
       varying vec3 vCol;
+      varying float vAlpha;
+      varying float vSpark;
       void main() {
-        float vis = 1.0 - smoothstep(uGrowth - 0.10, uGrowth + 0.015, aU);
-        float tw = 0.36 + 0.64 * pow(0.5 + 0.5 * sin(uTime * (2.0 + aSeed * 5.0) + aSeed * 43.0), 2.0);
-        vAlpha = vis * tw * 0.58;
-        vCol = color;
+        // 螺旋光束自下而上扫过时触发瞬间强亮波 + 持久点亮状态！
+        float lit = 1.0 - smoothstep(uLightUp - 0.14, uLightUp + 0.03, aU);
+        float waveBoost = exp(-pow((aU - uLightUp) * 14.0, 2.0)) * step(0.01, uLightUp) * (1.0 - smoothstep(0.98, 1.12, uLightUp));
+
+        float tw = 0.50 + 0.50 * sin(uTime * (2.2 + aSeed * 5.2) + aSeed * 50.0);
+        float isFairy = step(1.5, aKind);
+        float isTip   = step(0.5, aKind) - isFairy;
+
+        // 未点亮状态（f_01）：冷寂深暗银青点云；点亮后（f_03 / f_06 / f_07）：霜白碎钻 + 极光冷青/暖金星灯！
+        vec3 darkCol = mix(vec3(0.14, 0.24, 0.34), vec3(0.32, 0.46, 0.58), isTip + isFairy * 0.5);
+        vec3 litFrost = mix(vec3(0.42, 0.62, 0.76), vec3(0.92, 0.97, 1.00), isTip);
+        vec3 warmGold = vec3(1.00, 0.80, 0.44);
+        vec3 fairyCol = mix(mix(uAccent, vec3(1.0, 0.98, 0.94), step(0.45, aSeed)), warmGold, uWarmMix * step(0.35, aSeed));
+        vec3 litCol = mix(litFrost, fairyCol, isFairy);
+
+        vCol = mix(darkCol, litCol, lit) + vec3(0.92, 0.98, 1.0) * waveBoost * 1.15;
+        float baseA = mix(0.24 + isTip * 0.16, 0.46 + isTip * 0.26 + isFairy * 0.42, lit);
+        vAlpha = baseA * (0.62 + 0.38 * tw) + waveBoost * 0.55;
+        vSpark = isFairy * lit * step(0.55, aSeed);
+
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * mv;
-        gl_PointSize = clamp((8.5 + pow(aSeed, 2.2) * 16.0) * uPixelRatio / max(1.0, -mv.z), 1.2, 6.2);
+        float sz = mix(12.0, 22.0, isTip) + isFairy * mix(16.0, 38.0, aSeed) * lit + waveBoost * 18.0;
+        gl_PointSize = clamp(sz * uPixelRatio / max(1.0, -mv.z), 1.3, 28.0);
       }
     `,
     fragmentShader: `
-      varying float vAlpha;
       varying vec3 vCol;
+      varying float vAlpha;
+      varying float vSpark;
       void main() {
-        if (vAlpha <= 0.01) discard;
         vec2 d = gl_PointCoord - 0.5;
-        gl_FragColor = vec4(vCol, exp(-dot(d, d) * 26.0) * vAlpha);
+        float r2 = dot(d, d);
+        float core = exp(-r2 * 26.0);
+        float crossS = vSpark * (exp(-abs(d.y) * 34.0) * exp(-abs(d.x) * 5.0) + exp(-abs(d.x) * 34.0) * exp(-abs(d.y) * 5.0)) * 0.85;
+        float a = clamp(core + crossS, 0.0, 1.0) * vAlpha;
+        if (a <= 0.01) discard;
+        gl_FragColor = vec4(vCol * (1.0 + vSpark * 0.45), a);
       }
     `,
   }));
-  crystalPts.frustumCulled = false;
-  stagePivot.add(crystalPts);
+  treePoints.frustumCulled = false;
+  stagePivot.add(treePoints);
 
-  // 3E. 树身璀璨锐利星芒灯珠（在冷暗冰蓝树底衬托下如碎钻与暖金星灯般闪耀！）
-  const makeBranchSparkles = (count, sizeMin, sizeMax, palette, flareBoost = 1.0, warmFocus = false) => {
-    const geo = new T.BufferGeometry();
-    const pos = new Float32Array(count * 3);
-    const col = new Float32Array(count * 3);
-    const hArr = new Float32Array(count);
-    const seedArr = new Float32Array(count);
-    const pt = new T.Vector3();
-    for (let i = 0; i < count; i++) {
-      const br = branchCurves[Math.floor(rng() * branchCurves.length)];
-      const f = warmFocus ? (0.68 + rng() * 0.32) : (0.42 + rng() * 0.58);
-      br.curve.getPoint(f, pt);
-      // 外推到枝梢最外表面，绝不被茂密冰针遮挡，确保暖金十字星芒在冷冰蓝树冠表面清晰闪耀！
-      const pushOut = warmFocus ? 1.14 : 1.07;
-      pos[i * 3] = pt.x * pushOut;
-      pos[i * 3 + 1] = pt.y + (rng() - 0.5) * 0.05;
-      pos[i * 3 + 2] = pt.z * pushOut;
-      hArr[i] = br.u;
-      seedArr[i] = rng();
-      const c = palette[i % palette.length];
-      col[i * 3] = c[0]; col[i * 3 + 1] = c[1]; col[i * 3 + 2] = c[2];
-    }
-    geo.setAttribute('position', new T.BufferAttribute(pos, 3));
-    geo.setAttribute('color', new T.BufferAttribute(col, 3));
-    geo.setAttribute('aU', new T.BufferAttribute(hArr, 1));
-    geo.setAttribute('aSeed', new T.BufferAttribute(seedArr, 1));
-    const uniforms = { uTime: { value: 0 }, uReveal: { value: 0 }, uPixelRatio: { value: 1.5 } };
-    const mat = new T.ShaderMaterial({
-      uniforms,
+  // ==================== 4. 32 枚立体镂空双层八芒星挂件 + 56 颗银珠圆球 + 8 个透明白水晶线框礼盒 ====================
+  // 4A. 32 枚立体镂空双层八芒星挂件（严格复刻 f_01 / f_02 / f_07 最吸睛的标志装饰！）
+  const starOrnaments = [];
+  for (let i = 0; i < 32; i++) {
+    const u = 0.08 + (i / 31) * 0.82;
+    const r = treeBaseR * Math.pow(1.0 - u, 0.86) * (0.98 + (rng() - 0.5) * 0.08);
+    const a = i * 2.39996 + (rng() - 0.5) * 0.25;
+    const rad = mix(0.28, 0.13, u) * (0.86 + rng() * 0.30);
+    const hasHole = i % 3 !== 0;
+    const starG = createDoubleHollowStarGroup(T, rad, hasHole);
+    starG.position.set(Math.cos(a) * r, treeBaseY + u * treeH, Math.sin(a) * r);
+    // 面向外侧切线微倾
+    starG.rotation.y = -a + Math.PI * 0.5;
+    starG.rotation.z = (rng() - 0.5) * 0.25;
+
+    const starHalo = new T.Sprite(new T.SpriteMaterial({
+      map: softFlareTex,
+      color: 0xffffff,
       transparent: true,
-      depthWrite: false,
+      opacity: 0,
       blending: T.AdditiveBlending,
-      vertexShader: `
-        attribute float aU;
-        attribute float aSeed;
-        attribute vec3 color;
-        uniform float uTime;
-        uniform float uReveal;
-        uniform float uPixelRatio;
-        varying vec3 vCol;
-        varying float vAlpha;
-        void main() {
-          float appear = 1.0 - smoothstep(uReveal - 0.08, uReveal + 0.02, aU);
-          float tw = 0.54 + 0.46 * pow(0.5 + 0.5 * sin(uTime * (1.8 + aSeed * 3.8) + aSeed * 37.0), 2.0);
-          vCol = color;
-          vAlpha = appear * tw;
-          vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          gl_Position = projectionMatrix * mv;
-          gl_PointSize = clamp((${sizeMin.toFixed(1)} + aSeed * ${(sizeMax - sizeMin).toFixed(1)}) * uPixelRatio / max(1.0, -mv.z), 4.0, 56.0);
-        }
-      `,
-      fragmentShader: `
-        varying vec3 vCol;
-        varying float vAlpha;
-        void main() {
-          if (vAlpha <= 0.01) discard;
-          vec2 d = gl_PointCoord - 0.5;
-          float r2 = dot(d, d);
-          float core = exp(-r2 * 82.0);
-          float crossH = exp(-abs(d.y) * 52.0) * exp(-abs(d.x) * 4.5) * ${(1.05 * flareBoost).toFixed(2)};
-          float crossV = exp(-abs(d.x) * 52.0) * exp(-abs(d.y) * 4.5) * ${(1.05 * flareBoost).toFixed(2)};
-          vec2 rd = vec2(d.x + d.y, d.x - d.y) * 0.7071;
-          float diag = (exp(-abs(rd.y) * 54.0) * exp(-abs(rd.x) * 9.5) + exp(-abs(rd.x) * 54.0) * exp(-abs(rd.y) * 9.5)) * ${(0.36 * flareBoost).toFixed(2)};
-          float halo = exp(-r2 * 13.0) * 0.30;
-          vec3 col = mix(vCol, vec3(1.0), core * 0.80) * 1.48;
-          gl_FragColor = vec4(col, clamp(core + crossH + crossV + diag + halo, 0.0, 1.0) * vAlpha);
-        }
-      `,
-    });
-    const pts = new T.Points(geo, mat);
-    pts.frustumCulled = false;
-    return { pts, uniforms };
-  };
+      depthWrite: false,
+    }));
+    starHalo.scale.set(rad * 4.8, rad * 3.2, 1);
+    starG.add(starHalo);
 
-  // 34 颗高对比锐利暖琥珀金十字长芒星（图二点睛之笔！挂在树冠外梢，冷蓝衬暖金一眼惊艳！）
-  const heroWarmStars = makeBranchSparkles(34, 290, 480, [
-    [1.0, 0.72, 0.22],
-    [1.0, 0.80, 0.34],
-    [1.0, 0.64, 0.16],
-  ], 1.38, true);
-  stagePivot.add(heroWarmStars.pts);
-
-  // 110 颗锐利冰白与冰青钻星点缀枝梢
-  const diamondStars = makeBranchSparkles(110, 62, 130, [
-    [0.92, 0.98, 1.0],
-    [0.64, 0.94, 1.0],
-    [1.0, 0.96, 0.86],
-  ], 0.92, false);
-  stagePivot.add(diamondStars.pts);
-
-  // 生长引路星轨曲线（供 ② 一掌一指生长领航星攀升使用）
-  const guideSpiralPts = [];
-  for (let i = 0; i <= 200; i++) {
-    const u = i / 200;
-    const y = treeBaseY * 0.5 + u * (treeTopY - treeBaseY * 0.5);
-    const r = Math.max(0.04, (treeBaseR + 0.06) * Math.pow(1 - u, 0.88));
-    const a = u * Math.PI * 2 * 5.0;
-    guideSpiralPts.push(new T.Vector3(Math.cos(a) * r, y, Math.sin(a) * r));
+    stagePivot.add(starG);
+    starOrnaments.push({ group: starG, u, halo: starHalo, phase: rng() * 6.28, baseRotY: starG.rotation.y });
   }
-  const treeSpiralCurve = new T.CatmullRomCurve3(guideSpiralPts);
-  const treeSpiralUniforms = { uGrowth: { value: 0 } };
-  const treeSpiralMat = new T.ShaderMaterial({
-    uniforms: treeSpiralUniforms,
+
+  // 4B. 56 颗哑光冰银圆球挂件
+  const baubleGeo = new T.SphereGeometry(1, 16, 14);
+  const baubleMat = new T.MeshStandardMaterial({
+    color: 0xc2d8e8,
+    emissive: 0x1a344c,
+    emissiveIntensity: 0.42,
+    roughness: 0.28,
+    metalness: 0.78,
+  });
+  const baubleInst = new T.InstancedMesh(baubleGeo, baubleMat, 56);
+  const bDummy = new T.Object3D();
+  for (let i = 0; i < 56; i++) {
+    const u = 0.06 + rng() * 0.82;
+    const r = treeBaseR * Math.pow(1.0 - u, 0.86) * (0.94 + rng() * 0.12);
+    const a = i * 2.39996 + 1.15 + (rng() - 0.5) * 0.35;
+    bDummy.position.set(Math.cos(a) * r, treeBaseY + u * treeH, Math.sin(a) * r);
+    bDummy.scale.setScalar(mix(0.088, 0.042, u) * (0.85 + rng() * 0.35));
+    bDummy.updateMatrix();
+    baubleInst.setMatrixAt(i, bDummy.matrix);
+  }
+  baubleInst.instanceMatrix.needsUpdate = true;
+  stagePivot.add(baubleInst);
+
+  // 为金属银球配一盏轻量冷暖舞台灯光
+  const stageHemi = new T.HemisphereLight(0xd2f0ff, 0x143248, 1.05);
+  const stageKey = new T.DirectionalLight(0xf0f8ff, 1.45);
+  stageKey.position.set(4, 9, 8);
+  root.add(stageHemi, stageKey);
+
+  // 4C. 8 个树底高低错落叠放的透明发光白水晶线框礼盒（1:1 复刻 f_01 / f_07 / f_10 的标志性前景！）
+  const giftSpecs = [
+    // 正前排左右错落主盒（含双层叠放！）
+    { x: -1.48, y: 0.01, z:  1.18, w: 0.68, h: 0.62, d: 0.64, rot:  0.22 },
+    { x: -1.42, y: 0.63, z:  1.12, w: 0.42, h: 0.38, d: 0.40, rot: -0.18 }, // 左叠小盒
+    { x: -0.34, y: 0.01, z:  1.62, w: 0.62, h: 0.50, d: 0.58, rot:  0.08 },
+    { x:  0.76, y: 0.01, z:  1.42, w: 0.72, h: 0.58, d: 0.66, rot: -0.16 },
+    { x:  0.74, y: 0.59, z:  1.38, w: 0.40, h: 0.36, d: 0.38, rot:  0.26 }, // 右叠小盒
+    { x:  1.68, y: 0.01, z:  0.88, w: 0.64, h: 0.56, d: 0.60, rot: -0.28 },
+    // 后侧环绕补位盒（360° 旋转观赏也丰满对称）
+    { x: -1.25, y: 0.01, z: -1.18, w: 0.64, h: 0.54, d: 0.60, rot:  0.42 },
+    { x:  1.15, y: 0.01, z: -1.22, w: 0.66, h: 0.58, d: 0.62, rot: -0.36 },
+  ];
+  const wireGifts = giftSpecs.map((sp) => {
+    const g = createWireframeCrystalGift(T, sp.w, sp.h, sp.d, softFlareTex);
+    g.position.set(sp.x, sp.y, sp.z);
+    g.rotation.y = sp.rot;
+    stagePivot.add(g);
+    return g;
+  });
+
+  // ==================== 5. 5.5 圈螺旋流光缠绕丝带 + 宽银幕横向耀斑领航星 ====================
+  const spiralPts = [];
+  const spiralTurns = 5.45;
+  for (let i = 0; i <= 320; i++) {
+    const u = i / 320;
+    const y = treeBaseY + 0.08 + u * (treeH - 0.06);
+    const r = Math.max(0.05, (treeBaseR + 0.16) * Math.pow(1.0 - u, 0.85));
+    const a = u * Math.PI * 2 * spiralTurns + 0.85;
+    spiralPts.push(new T.Vector3(Math.cos(a) * r, y, Math.sin(a) * r));
+  }
+  const spiralCurve = new T.CatmullRomCurve3(spiralPts);
+  const spiralUniforms = {
+    uTime: { value: 0 },
+    uProgress: { value: 0 },
+    uAccent: { value: new T.Vector3(...MOOD_PRESETS[0].accentLight) },
+  };
+  const spiralCoreMat = new T.ShaderMaterial({
+    uniforms: spiralUniforms,
     transparent: true,
     depthWrite: false,
     blending: T.AdditiveBlending,
@@ -1131,435 +1170,496 @@ export function makeAuroraTreeScene(T, scene) {
       void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
     `,
     fragmentShader: `
-      uniform float uGrowth;
+      uniform float uTime;
+      uniform float uProgress;
+      uniform vec3 uAccent;
       varying vec2 vUv;
       void main() {
-        float vis = (1.0 - smoothstep(uGrowth - 0.02, uGrowth + 0.008, vUv.x)) * (1.0 - smoothstep(0.88, 0.995, uGrowth));
-        if (vis <= 0.001) discard;
-        float headGlow = exp(-pow((vUv.x - uGrowth) * 16.0, 2.0));
-        gl_FragColor = vec4(vec3(0.84, 0.96, 1.0), vis * (0.45 + headGlow * 0.55));
+        float vis = 1.0 - smoothstep(uProgress - 0.018, uProgress + 0.004, vUv.x);
+        if (vis <= 0.002) discard;
+        float headBoost = exp(-pow((vUv.x - uProgress) * 18.0, 2.0)) * (1.0 - smoothstep(0.98, 1.06, uProgress));
+        float flow = 0.72 + 0.28 * sin(vUv.x * 70.0 - uTime * 6.5);
+        vec3 col = mix(uAccent, vec3(1.0), 0.68 + headBoost * 0.32);
+        gl_FragColor = vec4(col * (1.28 + headBoost * 1.4), vis * (0.82 * flow + headBoost * 0.6));
       }
     `,
   });
-  stagePivot.add(new T.Mesh(new T.TubeGeometry(treeSpiralCurve, 200, 0.010, 6, false), treeSpiralMat));
-
-  // 3F. 树顶修长纯白八芒大星 + 36 道圣光放射芒
-  const topStar3D = build3DEightPointStar(T, flareRaysTex);
-  topStar3D.visible = false;
-  stagePivot.add(topStar3D);
-
-  const starBurstRingMat = new T.MeshBasicMaterial({
-    color: 0xd8f6ff,
-    transparent: true,
-    opacity: 0,
-    side: T.DoubleSide,
-    depthWrite: false,
-    blending: T.AdditiveBlending,
-  });
-  const starBurstRing = new T.Mesh(new T.RingGeometry(0.78, 1.0, 48), starBurstRingMat);
-  starBurstRing.position.set(0, treeTopY + 0.24, 0);
-  starBurstRing.visible = false;
-  root.add(starBurstRing);
-
-  // 3G. 居中于冰晶树根正前方、同心圆环正中的 Merry Christmas + 清晰明亮水波翻转倒影！
-  const merryTex = createMerryChristmasTexture(T);
-  const merryMat = new T.MeshBasicMaterial({
-    map: merryTex,
-    transparent: true,
-    opacity: 0,
-    depthWrite: false,
-    side: T.DoubleSide,
-  });
-  const merryMesh = new T.Mesh(new T.PlaneGeometry(3.25, 0.80), merryMat);
-  merryMesh.position.set(0, 0.19, 2.74);
-  root.add(merryMesh);
-
-  const merryRefUniforms = { uMap: { value: merryTex }, uTime: { value: 0 }, uOpacity: { value: 0 } };
-  const merryRefMesh = new T.Mesh(
-    new T.PlaneGeometry(3.25, 0.94),
+  const spiralCoreMesh = new T.Mesh(new T.TubeGeometry(spiralCurve, 320, 0.018, 6, false), spiralCoreMat);
+  const spiralGlowMesh = new T.Mesh(
+    new T.TubeGeometry(spiralCurve, 260, 0.055, 6, false),
     new T.ShaderMaterial({
-      uniforms: merryRefUniforms,
+      uniforms: spiralUniforms,
       transparent: true,
       depthWrite: false,
       blending: T.AdditiveBlending,
-      side: T.DoubleSide,
-      vertexShader: `
-        varying vec2 vUv;
-        void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
-      `,
+      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: `
-        uniform sampler2D uMap;
         uniform float uTime;
-        uniform float uOpacity;
+        uniform float uProgress;
+        uniform vec3 uAccent;
         varying vec2 vUv;
         void main() {
-          // 镜像翻转 + 细腻横向冰湖水波揉碎感（清亮逼真地复刻预览图底部清晰倒影！）
-          float rip = sin(vUv.y * 44.0 + uTime * 2.0) * 0.016 + sin(vUv.y * 86.0 - uTime * 1.4) * 0.006;
-          vec2 uv = vec2(vUv.x + rip, 1.0 - vUv.y);
-          vec4 tex = texture2D(uMap, clamp(uv, 0.0, 1.0));
-          float verticalFade = smoothstep(0.02, 0.98, vUv.y);
-          float rippleBands = 0.72 + 0.28 * sin(vUv.y * 52.0 - uTime * 1.8);
-          gl_FragColor = vec4(tex.rgb * vec3(0.88, 0.96, 1.0) * 1.42, clamp(tex.a * verticalFade * rippleBands * uOpacity, 0.0, 1.0));
+          float vis = 1.0 - smoothstep(uProgress - 0.02, uProgress + 0.005, vUv.x);
+          if (vis <= 0.002) discard;
+          gl_FragColor = vec4(uAccent, vis * 0.24);
         }
       `,
     })
   );
-  merryRefMesh.position.set(0, -0.35, 2.94);
-  merryRefMesh.rotation.x = -0.14;
-  root.add(merryRefMesh);
+  stagePivot.add(spiralCoreMesh, spiralGlowMesh);
 
-  // ==================== 4. 手势 ④：1:1 复刻图二「单条 3D 翻卷珍珠白透虹彩欧根纱 + 3,600 颗定向外缘星尘雾」 ====================
-  const ribbonGroup = new T.Group();
-  root.add(ribbonGroup);
-
-  // 严格按预览图「对角线斜向流动 S 构图」重构单条柔雾欧根纱曲线（告别水平硬圈滑梯感！）：
-  // 1) 右下暖香槟金轻纱飘尾（由内光环右下斜上外展） -> 穿向树后
-  // 2) 左下翡翠青白柔美水袖大弧 -> 左低右高斜掠树身正前方 -> 右腰梦幻淡紫+冰青柔美回折 -> 绕至树右肩后
-  // 3) 左上轻灵冰青→微金小斜弧紧贴树肩 -> 柔顺收尖直抵八芒星根部
-  const silkCurve = new T.CatmullRomCurve3([
-    new T.Vector3( 0.85, 0.42,  1.15), // 0.00 右下贴近光环柔消
-    new T.Vector3( 2.85, 0.88,  0.95), // 0.09 右下暖香槟金宽尾弧底
-    new T.Vector3( 3.18, 1.58,  0.18), // 0.18 右下暖香槟金外弯
-    new T.Vector3( 1.72, 2.08, -1.25), // 0.28 穿向树后
-    new T.Vector3(-0.95, 1.62, -1.65), // 0.37 树左后低弧过渡
-    new T.Vector3(-2.68, 1.38,  0.45), // 0.46 左下腰圆润托底
-    new T.Vector3(-2.82, 2.15,  1.32), // 0.55 左腰翡翠青白柔美水袖大弧（左低右高起势！）
-    new T.Vector3(-0.35, 2.48,  1.88), // 0.64 斜向优雅轻掠树腹正前方
-    new T.Vector3( 1.88, 2.58,  1.42), // 0.72 右腰柔粉紫+冰青转折
-    new T.Vector3( 2.22, 3.06,  0.22), // 0.79 右肩柔和回折
-    new T.Vector3( 0.55, 3.38, -1.05), // 0.86 绕树后斜切向左上
-    new T.Vector3(-1.28, 3.74,  0.62), // 0.92 左上暖金小弧下弯
-    new T.Vector3(-1.32, 4.44,  0.76), // 0.96 左上冰青小弧外弯（紧贴树肩！）
-    new T.Vector3(-0.08, 5.10,  0.12), // 1.00 柔顺收尖贴合树顶八芒星
-  ], false, 'catmullrom', 0.5);
-
-  const silkWidthFn = (u) => {
-    const startTaper = smooth(0.0, 0.14, u);
-    const endTaper = 1.0 - smooth(0.88, 1.0, u);
-    return mix(1.12, 0.34, Math.pow(u, 0.75)) * startTaper * endTaper;
-  };
-  const silkGeo = build3DFoldedOrganzaGeometry(T, silkCurve, 520, 12, silkWidthFn);
-
-  const silkUniforms = { uTime: { value: 0 }, uReveal: { value: 0 } };
-  const makeSilkOrganzaMat = (isGlowPass = false) => new T.ShaderMaterial({
-    uniforms: silkUniforms,
+  // 螺旋领航星（带超宽电影横向拉丝耀斑！1:1 复刻 f_02 / f_03 攀升亮星）
+  const cometFlare = new T.Sprite(new T.SpriteMaterial({
+    map: anamorphicTex,
+    color: 0xffffff,
     transparent: true,
+    opacity: 0,
+    blending: T.AdditiveBlending,
     depthWrite: false,
-    side: T.DoubleSide,
-    blending: isGlowPass ? T.AdditiveBlending : T.NormalBlending,
-    vertexShader: `
-      varying vec2 vUv;
-      varying vec3 vNormalW;
-      varying vec3 vWorldPos;
-      void main() {
-        vUv = uv;
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vWorldPos = wp.xyz;
-        vNormalW = normalize(mat3(modelMatrix) * normal);
-        gl_Position = projectionMatrix * viewMatrix * wp;
-      }
-    `,
-    fragmentShader: `
-      uniform float uTime;
-      uniform float uReveal;
-      varying vec2 vUv;
-      varying vec3 vNormalW;
-      varying vec3 vWorldPos;
-      void main() {
-        float vis = 1.0 - smoothstep(uReveal - 0.10, uReveal + 0.02, vUv.x);
-        if (vis <= 0.001) discard;
+  }));
+  cometFlare.scale.set(5.4, 2.4, 1);
+  cometFlare.visible = false;
+  stagePivot.add(cometFlare);
 
-        // === 1:1 复刻预览图「薄如蝉翼、云雾柔边」真丝欧根纱（彻底去除生硬塑料条纹与硬白边！） ===
-        vec3 V = normalize(cameraPosition - vWorldPos);
-        float ndv = clamp(abs(dot(normalize(vNormalW), V)), 0.0, 1.0);
-        float fresnel = pow(1.0 - ndv, 1.45);
+  // ==================== 6. 树顶超大立体八芒大星 + 22,000 颗巨型水平银河粒子冲击波圆盘（f_04 高潮爆点！） ====================
+  const topStarY = treeBaseY + treeH + 0.24;
+  const topStarGroup = new T.Group();
+  topStarGroup.position.set(0, topStarY, 0);
+  const topStarModel = createDoubleHollowStarGroup(T, 0.44, true);
+  topStarGroup.add(topStarModel);
 
-        float arch = sin(vUv.y * 3.14159265);
-        // 极其柔和自然的云雾纱体 + 轻柔细腻的 10 道流动丝绸微纹（无生硬粗白杠！）
-        float sheerMist = pow(max(0.0, arch), 0.90) * 0.34;
-        float softRim   = (exp(-pow((vUv.y - 0.07) * 11.0, 2.0)) + exp(-pow((vUv.y - 0.93) * 11.0, 2.0))) * 0.36;
-        float waveSilk  = (0.5 + 0.5 * sin(vUv.y * 22.0 + sin(vUv.x * 10.0 - uTime * 0.7) * 2.2)) * arch * 0.24;
-        float fineSilk  = (0.5 + 0.5 * cos(vUv.y * 44.0 - sin(vUv.x * 14.0 + uTime * 0.6) * 2.6)) * arch * 0.14;
-
-        float ends = smoothstep(0.0, 0.16, vUv.x) * (1.0 - smoothstep(0.86, 1.0, vUv.x));
-
-        vec3 cChampagne = vec3(1.00, 0.90, 0.68);
-        vec3 cEmerald   = vec3(0.50, 0.98, 0.88);
-        vec3 cLilac     = vec3(0.86, 0.72, 1.00);
-        vec3 cIcePearl  = vec3(0.74, 0.96, 1.00);
-
-        float u = vUv.x;
-        vec3 tint;
-        if (u < 0.30) {
-          tint = mix(cChampagne, cEmerald, smoothstep(0.05, 0.30, u));
-        } else if (u < 0.68) {
-          tint = mix(cEmerald, cLilac, smoothstep(0.52, 0.68, u));
-        } else if (u < 0.88) {
-          tint = mix(cLilac, cChampagne, smoothstep(0.76, 0.88, u));
-        } else {
-          tint = mix(cChampagne, cIcePearl, smoothstep(0.88, 0.98, u));
-        }
-
-        float gleam = clamp(softRim + waveSilk * 0.8 + fresnel * 0.72, 0.0, 1.0);
-        vec3 finalCol = mix(tint, vec3(0.98, 1.00, 1.00), gleam * 0.46);
-        float density = (sheerMist + softRim + waveSilk + fineSilk + fresnel * 0.42) * ends * vis;
-        ${isGlowPass
-          ? 'gl_FragColor = vec4(finalCol * 1.08, clamp(density * 0.20, 0.0, 0.28));'
-          : 'gl_FragColor = vec4(finalCol, clamp(density * 0.56, 0.0, 0.64));'}
-      }
-    `,
+  const topStarFlareMat = new T.SpriteMaterial({
+    map: anamorphicTex,
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
   });
+  const topStarFlare = new T.Sprite(topStarFlareMat);
+  topStarFlare.scale.set(7.8, 3.6, 1);
+  topStarGroup.add(topStarFlare);
+  stagePivot.add(topStarGroup);
 
-  const silkRibbonMesh = new T.Mesh(silkGeo, makeSilkOrganzaMat(false));
-  const silkRibbonGlow = new T.Mesh(silkGeo, makeSilkOrganzaMat(true));
-  silkRibbonMesh.visible = false;
-  silkRibbonGlow.visible = false;
-  ribbonGroup.add(silkRibbonMesh, silkRibbonGlow);
-
-  // 5,200 颗定向外缘璀璨钻石星尘雾（重点密布于左腰、右腰、右下、左上 4 处大外弯外缘，复刻图二炸裂微星雾！）
-  const dustN = 5200;
-  const dustGeo = new T.BufferGeometry();
-  const dustPos = new Float32Array(dustN * 3);
-  const dustCol = new Float32Array(dustN * 3);
-  const dustU = new Float32Array(dustN);
-  const dustSeed = new Float32Array(dustN);
-  const dPt = new T.Vector3();
-
-  const burstCenters = [0.16, 0.52, 0.76, 0.94];
-  for (let i = 0; i < dustN; i++) {
-    let u;
-    if (i < dustN * 0.72) {
-      const center = burstCenters[i % burstCenters.length];
-      u = clamp(center + (rng() - 0.5) * 0.16, 0.03, 0.98);
-    } else {
-      u = 0.04 + rng() * 0.93;
-    }
-    silkCurve.getPoint(u, dPt);
-
-    const outX = dPt.x === 0 ? 1 : Math.sign(dPt.x);
-    const radialSpread = 0.14 + Math.pow(rng(), 0.72) * 1.15;
-    const ang = rng() * Math.PI * 2;
-    dustPos[i * 3] = dPt.x + (Math.cos(ang) * 0.50 + outX * 0.62) * radialSpread;
-    dustPos[i * 3 + 1] = dPt.y + (rng() - 0.5) * 0.95;
-    dustPos[i * 3 + 2] = dPt.z + Math.sin(ang) * radialSpread * 0.65;
-    dustU[i] = u;
-    dustSeed[i] = rng();
-
-    const k = i % 4;
-    if (k === 0) { dustCol[i * 3] = 1.0; dustCol[i * 3 + 1] = 0.98; dustCol[i * 3 + 2] = 0.92; }
-    else if (k === 1) { dustCol[i * 3] = 0.78; dustCol[i * 3 + 1] = 0.98; dustCol[i * 3 + 2] = 0.96; }
-    else if (k === 2) { dustCol[i * 3] = 0.94; dustCol[i * 3 + 1] = 0.86; dustCol[i * 3 + 2] = 1.0; }
-    else { dustCol[i * 3] = 1.0; dustCol[i * 3 + 1] = 1.0; dustCol[i * 3 + 2] = 1.0; }
+  // 22,000 颗 3 旋臂巨型水平银河粒子冲击波圆盘（精确复刻 f_04 震撼瞬间！）
+  const discN = 22000;
+  const discGeo = new T.BufferGeometry();
+  const discInitPos = new Float32Array(discN * 3);
+  const discParams = new Float32Array(discN * 4); // (radius, angle, yOff, seed)
+  for (let i = 0; i < discN; i++) {
+    const arm = i % 3;
+    const r = 0.35 + Math.pow(rng(), 0.72) * 11.5;
+    const ang = arm * ((Math.PI * 2) / 3) + 2.45 * Math.log(r + 1.0) + (rng() - 0.5) * (0.45 + 0.055 * r);
+    const wave = 0.16 * Math.sin(ang * 3.0 - r * 1.15);
+    const yOff = wave + (rng() - 0.5) * (0.28 + r * 0.065);
+    discInitPos[i * 3] = 0;
+    discInitPos[i * 3 + 1] = topStarY;
+    discInitPos[i * 3 + 2] = 0;
+    discParams[i * 4] = r;
+    discParams[i * 4 + 1] = ang;
+    discParams[i * 4 + 2] = yOff;
+    discParams[i * 4 + 3] = rng();
   }
-  dustGeo.setAttribute('position', new T.BufferAttribute(dustPos, 3));
-  dustGeo.setAttribute('color', new T.BufferAttribute(dustCol, 3));
-  dustGeo.setAttribute('aU', new T.BufferAttribute(dustU, 1));
-  dustGeo.setAttribute('aSeed', new T.BufferAttribute(dustSeed, 1));
-  const dustUniforms = { uTime: { value: 0 }, uReveal: { value: 0 }, uPixelRatio: { value: 1.5 } };
-  const silkDustPoints = new T.Points(dustGeo, new T.ShaderMaterial({
-    uniforms: dustUniforms,
+  discGeo.setAttribute('position', new T.BufferAttribute(discInitPos, 3));
+  discGeo.setAttribute('aParam', new T.BufferAttribute(discParams, 4));
+  const discUniforms = {
+    uShock: { value: -1.0 }, // 0 -> 1 爆发推进
+    uTime: { value: 0 },
+    uPixelRatio: { value: 1.5 },
+    uAccent: { value: new T.Vector3(...MOOD_PRESETS[0].accentLight) },
+  };
+  const shockDiscPts = new T.Points(discGeo, new T.ShaderMaterial({
+    uniforms: discUniforms,
     transparent: true,
     depthWrite: false,
     blending: T.AdditiveBlending,
     vertexShader: `
-      attribute float aU;
-      attribute float aSeed;
-      attribute vec3 color;
+      attribute vec4 aParam;
+      uniform float uShock;
       uniform float uTime;
-      uniform float uReveal;
       uniform float uPixelRatio;
-      varying vec3 vCol;
       varying float vAlpha;
+      varying float vMix;
       void main() {
-        float vis = 1.0 - smoothstep(uReveal - 0.08, uReveal + 0.02, aU);
-        float tw = 0.48 + 0.52 * sin(uTime * (2.4 + aSeed * 5.2) + aSeed * 31.0);
-        vCol = color;
-        vAlpha = vis * tw * 0.96;
-        vec3 p = position;
-        p.y += sin(uTime * 1.2 + aSeed * 15.0) * 0.028;
+        float t = clamp(uShock, 0.0, 1.0);
+        // 极速爆发冲出 -> 优雅减速成巨型水平银河星海圆盘 -> 柔雾散去
+        float expand = 1.0 - pow(1.0 - t, 3.2);
+        float r = aParam.x * expand * (0.85 + 0.35 * t);
+        float ang = aParam.y + t * 1.35 + (1.0 - expand) * 1.8;
+        float y = position.y + aParam.z * (0.35 + expand * 1.35) - pow(t, 2.2) * 0.65;
+        vec3 p = vec3(cos(ang) * r, y, sin(ang) * r);
+
+        float fadeIn = smoothstep(0.0, 0.08, t);
+        float fadeOut = 1.0 - smoothstep(0.45, 1.0, t);
+        vAlpha = fadeIn * fadeOut * (0.45 + 0.55 * aParam.w);
+        vMix = smoothstep(0.5, 6.5, r);
+
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
-        gl_PointSize = clamp((10.5 + pow(aSeed, 2.0) * 24.0) * uPixelRatio / max(1.0, -mv.z), 1.5, 10.5);
+        gl_PointSize = clamp((14.0 + aParam.w * 20.0) * uPixelRatio / max(1.0, -mv.z), 1.4, 18.0);
       }
     `,
     fragmentShader: `
-      varying vec3 vCol;
+      uniform vec3 uAccent;
       varying float vAlpha;
+      varying float vMix;
       void main() {
-        if (vAlpha <= 0.01) discard;
+        if (vAlpha <= 0.005) discard;
         vec2 d = gl_PointCoord - 0.5;
-        gl_FragColor = vec4(vCol * 1.65, exp(-dot(d, d) * 22.0) * vAlpha);
+        float c = exp(-dot(d, d) * 20.0);
+        vec3 col = mix(vec3(1.0), uAccent, vMix * 0.52);
+        gl_FragColor = vec4(col * 1.4, c * vAlpha);
       }
     `,
   }));
-  silkDustPoints.visible = false;
-  silkDustPoints.frustumCulled = false;
-  ribbonGroup.add(silkDustPoints);
+  shockDiscPts.frustumCulled = false;
+  shockDiscPts.visible = false;
+  root.add(shockDiscPts);
 
-  // ==================== 5. 手势 ⑤（五指展开摇摆）：950 颗漫天极光银白大雪与星屑 ====================
-  const snowN = 950;
-  const snowGeo = new T.BufferGeometry();
-  const snowPos = new Float32Array(snowN * 3);
-  const snowCol = new Float32Array(snowN * 3);
-  const snowMeta = [];
-  for (let i = 0; i < snowN; i++) {
-    const x = (rng() - 0.5) * 21.0;
-    const y0 = 0.2 + rng() * 10.5;
-    const z = -6.0 + rng() * 14.0;
-    snowMeta.push({ x, y0, z, sp: 0.90 + rng() * 1.30, ph: rng() * 6.28 });
-    const k = i % 5;
-    snowCol[i * 3] = k === 0 ? 0.58 : k === 1 ? 1.0 : 0.95;
-    snowCol[i * 3 + 1] = k === 0 ? 0.96 : k === 1 ? 0.94 : 0.98;
-    snowCol[i * 3 + 2] = k === 0 ? 0.90 : k === 1 ? 0.78 : 1.0;
-  }
-  snowGeo.setAttribute('position', new T.BufferAttribute(snowPos, 3));
-  snowGeo.setAttribute('color', new T.BufferAttribute(snowCol, 3));
-  const snowMat = new T.PointsMaterial({
-    size: 0.16,
-    map: glowSprite,
-    vertexColors: true,
+  // 中心高亮扁平粒子冲击星环（复刻 f_04 树顶正中央的亮白土星环光圈！）
+  const shockRingMat = new T.MeshBasicMaterial({
+    color: 0xe6f8ff,
     transparent: true,
     opacity: 0,
+    side: T.DoubleSide,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+  });
+  const shockRingMesh = new T.Mesh(new T.RingGeometry(0.84, 1.0, 72), shockRingMat);
+  shockRingMesh.rotation.x = Math.PI / 2;
+  shockRingMesh.position.set(0, topStarY, 0);
+  shockRingMesh.visible = false;
+  root.add(shockRingMesh);
+
+  // ==================== 7. 左右交替极细放射状长尾迹粒子烟花系统（支持手势“指左放左、指右放右”！） ====================
+  const MAX_FW = 4;
+  const RAYS_PER_FW = 128;
+  const fireworks = [];
+
+  for (let f = 0; f < MAX_FW; f++) {
+    const posArr = new Float32Array(RAYS_PER_FW * 2 * 3); // 每条射线 2 顶点（尾 -> 头）
+    const colArr = new Float32Array(RAYS_PER_FW * 2 * 3);
+    const dirs = [];
+    for (let r = 0; r < RAYS_PER_FW; r++) {
+      // 球面均匀分布 + 大气饱满初速，炸出视频 f_06/f_07/f_10 同款大朵极细放射烟花束！
+      const phi = Math.acos(1 - 2 * ((r + 0.5) / RAYS_PER_FW));
+      const theta = r * 2.39996 + rng() * 0.35;
+      const spd = 2.45 + rng() * 1.85;
+      dirs.push({
+        dx: Math.sin(phi) * Math.cos(theta) * spd,
+        dy: Math.cos(phi) * spd,
+        dz: Math.sin(phi) * Math.sin(theta) * spd,
+      });
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.BufferAttribute(posArr, 3));
+    geo.setAttribute('color', new T.BufferAttribute(colArr, 3));
+    const mat = new T.LineBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0,
+      blending: T.AdditiveBlending,
+      depthWrite: false,
+    });
+    const lines = new T.LineSegments(geo, mat);
+    lines.frustumCulled = false;
+    lines.visible = false;
+    root.add(lines);
+
+    const flash = new T.Sprite(new T.SpriteMaterial({
+      map: softFlareTex,
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0,
+      blending: T.AdditiveBlending,
+      depthWrite: false,
+    }));
+    flash.scale.set(2.2, 2.2, 1);
+    flash.visible = false;
+    root.add(flash);
+
+    fireworks.push({
+      active: false,
+      age: 0,
+      dur: 2.35,
+      origin: new T.Vector3(),
+      color: new T.Color(0xdcf6ff),
+      dirs,
+      posArr,
+      colArr,
+      geo,
+      mat,
+      lines,
+      flash,
+    });
+  }
+
+  let fwCursor = 0;
+  function launchFirework(side = 0) {
+    // side: -1 左侧夜空, +1 右侧夜空, 0 自动左右交替
+    const chosenSide = side === 0 ? (fwCursor % 2 === 0 ? 1 : -1) : Math.sign(side);
+    const fw = fireworks[fwCursor % MAX_FW];
+    fwCursor++;
+
+    fw.active = true;
+    fw.age = 0;
+    fw.dur = 2.15 + rng() * 0.45;
+    fw.origin.set(
+      chosenSide * (2.6 + rng() * 1.9),
+      3.55 + rng() * 1.95,
+      -2.2 - rng() * 3.2
+    );
+
+    const curMood = MOOD_PRESETS[moodIndex];
+    const paletteHex = curMood.warmMix > 0.5
+      ? [0xfff0c4, 0xffd08a, 0xe8c4ff]
+      : [0xe6f9ff, 0x92f2e8, 0xfff4d4];
+    fw.color.setHex(paletteHex[fwCursor % paletteHex.length]);
+    fw.flash.position.copy(fw.origin);
+    fw.flash.material.color.copy(fw.color);
+    fw.lines.visible = true;
+    fw.flash.visible = true;
+  }
+
+  // ==================== 8. 漫天前景虚化大雪与冰晶星屑 ====================
+  const snowN = 1100;
+  const snowGeo = new T.BufferGeometry();
+  const snowPos = new Float32Array(snowN * 3);
+  const snowSeed = new Float32Array(snowN);
+  const snowMeta = [];
+  for (let i = 0; i < snowN; i++) {
+    const x = (rng() - 0.5) * 24.0;
+    const y0 = 0.1 + rng() * 11.5;
+    const z = -7.0 + rng() * 15.5;
+    snowMeta.push({ x, y0, z, sp: 0.55 + rng() * 1.15, ph: rng() * 6.28 });
+    snowSeed[i] = rng();
+  }
+  snowGeo.setAttribute('position', new T.BufferAttribute(snowPos, 3));
+  snowGeo.setAttribute('aSeed', new T.BufferAttribute(snowSeed, 1));
+  const snowUniforms = { uMap: { value: bokehSprite }, uOpacity: { value: 0.42 }, uPixelRatio: { value: 1.5 } };
+  const snowPts = new T.Points(snowGeo, new T.ShaderMaterial({
+    uniforms: snowUniforms,
+    transparent: true,
     depthWrite: false,
     blending: T.AdditiveBlending,
-  });
-  const auroraSnow = new T.Points(snowGeo, snowMat);
-  auroraSnow.frustumCulled = false;
-  auroraSnow.visible = false;
-  root.add(auroraSnow);
+    vertexShader: `
+      attribute float aSeed;
+      uniform float uPixelRatio;
+      varying float vA;
+      void main() {
+        vA = 0.32 + 0.68 * aSeed;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = clamp((10.0 + pow(aSeed, 2.2) * 32.0) * uPixelRatio / max(1.0, -mv.z), 1.5, 22.0);
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D uMap;
+      uniform float uOpacity;
+      varying float vA;
+      void main() {
+        vec4 t = texture2D(uMap, gl_PointCoord);
+        gl_FragColor = vec4(0.92, 0.97, 1.0, t.a * vA * uOpacity);
+      }
+    `,
+  }));
+  snowPts.frustumCulled = false;
+  root.add(snowPts);
 
-  // ==================== 6. 状态机与 5 步递进控制接口（已按要求移除风格二礼盒） ====================
-  let baseLevel = 0;
-  let dropClock = -1;
-  let rippleAge = 10.0;
-  let growth = 0;
-  let lastAppliedGrowth = -1;
-  let autoGrowTarget = 0;
-  let pendingShowcaseRibbon = false;
-  let topStarBoost = 0;
-  let topStarPulse = 0;
-  let ribbonActive = false;
-  let ribbonProgress = 0;
-  let snowActive = false;
-  let snowAlpha = 0;
+  // ==================== 9. 电影分镜导演状态机 + 4 步主线 & 3 氛围手势接口 ====================
+  let cinemaAuto = true;
+  let cinemaClock = 0;
+  let lightUp = 0;          // 0 -> 1.12 螺旋点亮进度
+  let spiralProgress = 0;   // 0 -> 1.05 螺旋丝带生长进度
+  let topStarLit = false;
+  let shockAge = -1;        // 0 -> 2.4 水平银河冲击波时间
+  let fwAutoTimer = 0;
+  let snowBoost = 0;        // 摇摆下雪增强量
+  let moodIndex = 0;
+  let moodAutoTimer = 0;
+  let manualMoodHold = 0;
   let yaw = 0;
   let targetYaw = 0;
   let prevTime = 0;
-  const spiralHeadPt = new T.Vector3();
 
-  function triggerWaterDropRipple() {
-    dropClock = 0;
-    baseLevel = 1;
+  // 当前平滑色调插值向量
+  const curSkyTop = new T.Vector3(...MOOD_PRESETS[0].skyTop);
+  const curSkyHor = new T.Vector3(...MOOD_PRESETS[0].skyHor);
+  const curAuroraA = new T.Vector3(...MOOD_PRESETS[0].auroraA);
+  const curAuroraB = new T.Vector3(...MOOD_PRESETS[0].auroraB);
+  const curAccent = new T.Vector3(...MOOD_PRESETS[0].accentLight);
+  const curLakeTint = new T.Vector3(...MOOD_PRESETS[0].lakeTint);
+  let curWarmMix = MOOD_PRESETS[0].warmMix;
+  let curMoonAlpha = MOOD_PRESETS[0].moonAlpha;
+
+  const camDesiredPos = new T.Vector3(0, 1.25, 4.9);
+  const camDesiredAim = new T.Vector3(0, 1.45, 0);
+  const cometHeadPt = new T.Vector3();
+  const tmpColorA = new T.Color();
+  const tmpColorB = new T.Color();
+
+  function triggerShockwave() {
+    topStarLit = true;
+    shockAge = 0;
+    if (lightUp < 1.05) lightUp = 1.08;
+    if (spiralProgress < 1.0) spiralProgress = 1.04;
+    launchFirework(1);
   }
 
   function resetToBase() {
-    baseLevel = 1;
-    growth = 0;
-    lastAppliedGrowth = -1;
-    autoGrowTarget = 0;
-    pendingShowcaseRibbon = false;
-    topStarBoost = 0;
-    topStarPulse = 0;
-    ribbonActive = false;
-    ribbonProgress = 0;
-    snowActive = false;
-    snowAlpha = 0;
-    triggerWaterDropRipple();
+    cinemaAuto = false;
+    cinemaClock = 0;
+    lightUp = 0;
+    spiralProgress = 0;
+    topStarLit = false;
+    shockAge = -1;
+    fwAutoTimer = 0;
+    snowBoost = 0;
+    moodIndex = 0;
+    moodAutoTimer = 0;
+    manualMoodHold = 0;
+    geekOverlay.setTitleVisible(false);
+    for (const fw of fireworks) {
+      fw.active = false;
+      fw.lines.visible = false;
+      fw.flash.visible = false;
+    }
+  }
+
+  function autoGrowFull() {
+    resetToBase();
+    cinemaAuto = true;
+    return '✨ 正在演绎 christmas_tree.py 极客冰晶圣诞树电影大片！';
   }
 
   function showBase(forceReset = false) {
-    if (forceReset || growth < 0.08) {
+    if (forceReset || lightUp < 0.05) {
       resetToBase();
-      return '🖐️ ① 星珠滴落冰湖泛起涟漪 · 接着用「手指向上转圈」长出极光冰晶圣诞树！';
+      return '🖐️ 已重置至树底白水晶线框礼盒特写 · 用「一掌一指转圈」螺旋点亮全树！';
     }
-    triggerWaterDropRipple();
-    return '🖐️ 星珠滴落冰面 · 泛起层层青白柔光涟漪！';
+    launchFirework(0);
+    return '✨ 夜空粒子烟花绽放！';
   }
 
   function beginManualGrow() {
-    baseLevel = 1;
-    autoGrowTarget = 0;
-    pendingShowcaseRibbon = false;
-    if (growth >= 0.98) resetToBase();
-    else if (growth < 0.02) triggerWaterDropRipple();
-    return '✨ ② 冰晶树根就绪 · 手指向上转圈生长雾凇水晶圣诞树！';
+    cinemaAuto = false;
+    if (lightUp >= 0.98) resetToBase();
+    return '✨ ① 螺旋星光就绪 · 转动食指沿螺旋自下而上点亮冰晶树！';
   }
 
   function stepGrow(delta) {
-    baseLevel = 1;
-    autoGrowTarget = 0;
-    growth = clamp(growth + Math.max(0, delta));
-    return growth;
-  }
-
-  function autoGrowFull(withShowcaseRibbon = false) {
-    baseLevel = 1;
-    if (growth >= 0.98) resetToBase();
-    else triggerWaterDropRipple();
-    autoGrowTarget = 1;
-    pendingShowcaseRibbon = Boolean(withShowcaseRibbon);
-    return '✨ 五角星螺旋升空 · 正在生长极光冰晶雾凇圣诞树！';
+    cinemaAuto = false;
+    const d = Math.max(0, delta);
+    spiralProgress = clamp(spiralProgress + d * 1.15, 0, 1.04);
+    lightUp = clamp(lightUp + d * 1.15, 0, 1.08);
+    if (lightUp >= 0.98 && !topStarLit) {
+      triggerShockwave();
+    }
+    return clamp(lightUp, 0, 1);
   }
 
   function lightTopStar() {
-    if (growth < 0.85) autoGrowTarget = 1;
-    topStarBoost = 1;
-    topStarPulse = 1.0;
-    return '✨ ③ 打响指点亮成功 · 树顶立体钻石八芒大星已耀眼闪耀！';
+    cinemaAuto = false;
+    cinemaClock = Math.max(cinemaClock, 6.2);
+    triggerShockwave();
+    return '💥 ② 树顶八芒大星点燃 · 巨型水平银河粒子冲击波轰然爆发！';
   }
 
-  function wrapRibbon() {
-    if (growth < 0.85) autoGrowTarget = 1;
-    ribbonActive = true;
-    ribbonProgress = 0.02;
-    return '✨ ④ 宽幅珍珠欧根纱飘带轻盈环绕 · 钻石星雾漫天闪烁！';
+  function wrapRibbon(side = 0) {
+    cinemaAuto = false;
+    if (lightUp < 0.95) {
+      lightUp = 1.08;
+      spiralProgress = 1.04;
+      topStarLit = true;
+      cinemaClock = Math.max(cinemaClock, 6.5);
+    }
+    launchFirework(side);
+    const dirLabel = side < 0 ? '左侧' : side > 0 ? '右侧' : '';
+    return `🎆 ③ ${dirLabel}夜空粒子烟花华丽绽放！`;
   }
 
-  // 兼容空接口：风格二已按需求取消礼盒
+  function cycleMood() {
+    moodIndex = (moodIndex + 1) % MOOD_PRESETS.length;
+    manualMoodHold = 12.0;
+    return `🌌 已切换电影氛围色调：${MOOD_PRESETS[moodIndex].name}`;
+  }
+
   function dropCrystalGifts() {
-    return '';
+    return cycleMood();
   }
 
   function sprinkleSnow() {
-    snowActive = true;
-    return '❄️ ⑤ 漫天极光大雪与银白星屑倾泻飘落！';
+    snowBoost = 1.0;
+    return '❄️ ④ 漫天景深极光大雪与冰晶星屑倾泻飘落！';
   }
 
   function rotateBy(deltaYaw) {
     targetYaw += deltaYaw;
   }
 
+  function setVisible(vis) {
+    root.visible = Boolean(vis);
+    geekOverlay.setVisible(vis);
+    if (!vis) geekOverlay.setTitleVisible(false);
+  }
+
+  // 绑定左下角小按钮（重播大片 / 切换色调）
+  geekOverlay.replayBtn.onclick = () => autoGrowFull();
+  geekOverlay.moodBtn.onclick = () => cycleMood();
+
+  // 返回当前电影分镜机位（00:00 树底近景特写 -> 00:01~00:05 平滑拉远升起 -> 00:06+ 经典电影全景）
+  function getCameraState(portrait = false) {
+    const prog = cinemaAuto
+      ? smooth(1.2, 6.2, cinemaClock)
+      : smooth(0.05, 0.96, lightUp);
+
+    // 视频构图特征：全景阶段树稍微偏中左，给右侧花体 Merry Christmas 与左侧代码层留出黄金平衡空间
+    const closeZ = portrait ? 6.6 : 5.05;
+    const wideZ = portrait ? 13.8 : 11.45;
+    const z = mix(closeZ, wideZ, prog);
+    const y = mix(1.08, 2.38, prog);
+    const aimX = portrait ? 0 : mix(0.0, 0.36, prog);
+    const aimY = mix(1.42, 2.55, prog);
+
+    camDesiredPos.set(0, y, z);
+    camDesiredAim.set(aimX, aimY, 0);
+    return { pos: camDesiredPos, aim: camDesiredAim };
+  }
+
   function getProgress() {
     return {
-      growth,
-      topStar: topStarBoost > 0.5,
-      ribbon: ribbonActive,
+      growth: clamp(lightUp, 0, 1),
+      topStar: topStarLit,
+      ribbon: spiralProgress > 0.2,
       gifts: false,
-      snow: snowActive,
+      snow: snowBoost > 0.2,
+      mood: MOOD_PRESETS[moodIndex].name,
     };
   }
 
-  function updateSprigsByGrowth(gVal) {
-    if (Math.abs(gVal - lastAppliedGrowth) < 0.0008) return;
-    lastAppliedGrowth = gVal;
-    for (let i = 0; i < actualSprigCount; i++) {
-      const m = sprigMeta[i];
-      const appear = smooth(m.u * 0.92 - 0.02, m.u * 0.92 + 0.09, gVal);
-      if (appear <= 0.002) {
-        sprigDummy.scale.setScalar(0.0001);
-        sprigDummy.position.set(0, -10, 0);
-      } else {
-        sprigDummy.position.set(m.x * appear, m.y, m.z * appear);
-        sprigDummy.rotation.set(0, 0, 0);
-        sprigDummy.rotateY(-m.yaw + Math.PI * 0.5);
-        sprigDummy.rotateX(m.pitch * appear);
-        sprigDummy.rotateZ(m.roll);
-        sprigDummy.scale.setScalar(m.sc * appear);
-      }
-      sprigDummy.updateMatrix();
-      sprigInst.setMatrixAt(i, sprigDummy.matrix);
-    }
-    sprigInst.instanceMatrix.needsUpdate = true;
+  // 真实离屏平面镜像渲染（每帧在主渲染前调用，把树、礼盒、螺旋带、烟花、极光真实倒映进冰湖！）
+  function renderReflection(renderer, mainScene, mainCamera) {
+    if (!root.visible || !renderer || !mainCamera) return;
+    reflectCamera.fov = mainCamera.fov;
+    reflectCamera.aspect = mainCamera.aspect;
+    reflectCamera.near = mainCamera.near;
+    reflectCamera.far = mainCamera.far;
+    reflectCamera.zoom = mainCamera.zoom;
+    reflectCamera.updateProjectionMatrix();
+
+    // 沿水平冰湖平面 y = 0 严格镜像相机位置与朝向
+    reflectCamera.position.set(mainCamera.position.x, -mainCamera.position.y, mainCamera.position.z);
+    const lookTarget = camDesiredAim;
+    reflectCamera.lookAt(lookTarget.x, -lookTarget.y, lookTarget.z);
+    reflectCamera.updateMatrixWorld(true);
+
+    const prevTarget = renderer.getRenderTarget();
+    iceLakeMesh.visible = false;
+    renderer.setRenderTarget(reflectTarget);
+    renderer.clear();
+    renderer.render(mainScene, reflectCamera);
+    renderer.setRenderTarget(prevTarget);
+    iceLakeMesh.visible = true;
   }
 
   function update(t, pixelRatio = 1.5) {
@@ -1567,153 +1667,255 @@ export function makeAuroraTreeScene(T, scene) {
     const dt = prevTime ? Math.min(0.08, Math.max(0, t - prevTime)) : 0.016;
     prevTime = t;
 
-    if (autoGrowTarget > growth) {
-      growth = Math.min(autoGrowTarget, growth + dt * 0.55);
+    // 1. 电影分镜自动演绎时间轴（严格对齐视频 TIMELINE：0~1.3s 树底特写 -> 1.3~4.5s 螺旋点亮 -> 4.5s 爆星冲击波 -> 6s+ 全景烟花与三色调循环）
+    if (cinemaAuto) {
+      cinemaClock += dt;
+      if (cinemaClock >= 1.25) {
+        const climbU = clamp((cinemaClock - 1.25) / 3.25, 0, 1);
+        const climbEase = climbU * climbU * (3 - 2 * climbU);
+        spiralProgress = climbEase * 1.04;
+        lightUp = climbEase * 1.08;
+      }
+      if (cinemaClock >= 4.50 && !topStarLit) {
+        triggerShockwave();
+      }
+    } else if (topStarLit) {
+      cinemaClock += dt;
     }
-    if (pendingShowcaseRibbon && growth >= 0.62) {
-      pendingShowcaseRibbon = false;
-      topStarBoost = 1;
-      topStarPulse = 0.85;
-      if (!ribbonActive) {
-        ribbonActive = true;
-        ribbonProgress = 0.05;
+
+    // 2. 全景阶段自动交替绽放左右粒子烟花 + 三色调无缝循环
+    const isPanorama = topStarLit && (cinemaClock > 5.8 || !cinemaAuto);
+    geekOverlay.setTitleVisible(isPanorama);
+
+    if (isPanorama) {
+      fwAutoTimer += dt;
+      if (fwAutoTimer >= 2.25) {
+        fwAutoTimer = 0;
+        launchFirework(0);
+      }
+      if (manualMoodHold > 0) {
+        manualMoodHold = Math.max(0, manualMoodHold - dt);
+      } else {
+        moodAutoTimer += dt;
+        if (moodAutoTimer >= 6.8) {
+          moodAutoTimer = 0;
+          moodIndex = (moodIndex + 1) % MOOD_PRESETS.length;
+        }
       }
     }
 
-    targetYaw += dt * 0.068;
-    yaw += (targetYaw - yaw) * (1 - Math.exp(-dt * 6.5));
-    stagePivot.rotation.y = yaw;
+    // 3. 左侧 christmas_tree.py 代码窗同步平滑滚动与阶段高亮
+    let codeFrac = 0.05;
+    let codeLine = 4;
+    if (lightUp < 0.05) {
+      codeFrac = 0.04 + 0.06 * (0.5 + 0.5 * Math.sin(t * 0.5));
+      codeLine = 11;
+    } else if (!topStarLit) {
+      codeFrac = mix(0.18, 0.52, clamp(lightUp));
+      codeLine = Math.round(mix(28, 52, clamp(lightUp)));
+    } else if (shockAge >= 0 && shockAge < 2.2) {
+      codeFrac = 0.62;
+      codeLine = 56;
+    } else {
+      codeFrac = 0.72 + 0.26 * (0.5 + 0.5 * Math.sin(t * 0.25));
+      codeLine = 78 + (Math.floor(t * 1.4) % 14);
+    }
+    geekOverlay.updateCodeScroll(codeFrac, codeLine);
 
-    // 1. 柔和竖直琴弦极光天幕、锐利繁星与丝绒平滑镜面冰湖
-    auroraSkyUniforms.uTime.value = t;
+    // 4. 三套电影色调平滑过渡
+    const targetMood = MOOD_PRESETS[moodIndex];
+    const moodLerp = 1 - Math.exp(-dt * 1.45);
+    curSkyTop.lerp(new T.Vector3(...targetMood.skyTop), moodLerp);
+    curSkyHor.lerp(new T.Vector3(...targetMood.skyHor), moodLerp);
+    curAuroraA.lerp(new T.Vector3(...targetMood.auroraA), moodLerp);
+    curAuroraB.lerp(new T.Vector3(...targetMood.auroraB), moodLerp);
+    curAccent.lerp(new T.Vector3(...targetMood.accentLight), moodLerp);
+    curLakeTint.lerp(new T.Vector3(...targetMood.lakeTint), moodLerp);
+    curWarmMix += (targetMood.warmMix - curWarmMix) * moodLerp;
+    curMoonAlpha += (targetMood.moonAlpha - curMoonAlpha) * moodLerp;
+
+    skyUniforms.uTime.value = t;
+    skyUniforms.uSkyTop.value.copy(curSkyTop);
+    skyUniforms.uSkyHor.value.copy(curSkyHor);
+    skyUniforms.uAuroraA.value.copy(curAuroraA);
+    skyUniforms.uAuroraB.value.copy(curAuroraB);
+    skyUniforms.uMoonAlpha.value = curMoonAlpha;
+
     bgStarUniforms.uTime.value = t;
     bgStarUniforms.uPixelRatio.value = pixelRatio;
-    iceLakeUniforms.uTime.value = t;
-    iceLakeUniforms.uTreeGlow.value = smooth(0.08, 0.85, growth);
 
-    if (dropClock >= 0) {
-      dropClock += dt;
-      const fallDur = 0.48;
-      if (dropClock < fallDur) {
-        const uFall = dropClock / fallDur;
-        dropStar.visible = true;
-        dropStar.position.set(0, mix(5.8, 0.08, uFall * uFall), 0);
-        dropStarMat.opacity = smooth(0, 0.15, uFall);
-        const dSc = mix(0.65, 1.10, uFall);
-        dropStar.scale.set(dSc, dSc * 1.45, 1);
+    lakeUniforms.uTime.value = t;
+    lakeUniforms.uLakeTint.value.copy(curLakeTint);
+    lakeUniforms.uLightUp.value = clamp(lightUp);
+
+    // 缓慢优雅公转展示 3D 立体层次
+    targetYaw += dt * 0.14;
+    yaw += (targetYaw - yaw) * (1 - Math.exp(-dt * 6.0));
+    stagePivot.rotation.y = yaw;
+
+    // 5. 更新 95,000 颗冰晶点云树
+    treeUniforms.uTime.value = t;
+    treeUniforms.uLightUp.value = lightUp;
+    treeUniforms.uPixelRatio.value = pixelRatio;
+    treeUniforms.uAccent.value.copy(curAccent);
+    treeUniforms.uWarmMix.value = curWarmMix;
+
+    // 6. 更新 32 枚立体镂空双层八芒星挂件（随螺旋光束扫过由冷暗冰蓝瞬间点亮为耀眼银白！）
+    tmpColorA.setRGB(0.36, 0.56, 0.74);
+    tmpColorB.setRGB(0.95, 0.99, 1.00);
+    for (const st of starOrnaments) {
+      const lit = 1.0 - smooth(lightUp - 0.12, lightUp + 0.03, st.u);
+      st.group.userData.lineMat.color.copy(tmpColorA).lerp(tmpColorB, lit);
+      st.group.userData.lineMat.opacity = mix(0.65, 1.0, lit);
+      st.group.userData.faceMat.color.setRGB(
+        mix(0.20, 0.88, lit),
+        mix(0.38, 0.96, lit),
+        mix(0.56, 1.00, lit)
+      );
+      st.group.userData.faceMat.opacity = mix(0.26, 0.55, lit);
+      st.group.rotation.y = st.baseRotY + Math.sin(t * 0.9 + st.phase) * 0.14;
+      const twinkle = 0.65 + 0.35 * Math.sin(t * 3.4 + st.phase);
+      st.halo.material.opacity = lit * 0.52 * twinkle;
+      st.halo.material.color.setRGB(curAccent.x * 0.5 + 0.5, curAccent.y * 0.5 + 0.5, curAccent.z * 0.5 + 0.5);
+    }
+
+    // 7. 更新树底 8 个白水晶线框礼盒（光束起手瞬间点亮晶莹微光！）
+    const giftLit = smooth(0.0, 0.18, lightUp);
+    for (let i = 0; i < wireGifts.length; i++) {
+      const wg = wireGifts[i];
+      wg.userData.barMat.color.setRGB(
+        mix(0.66, 0.97, giftLit),
+        mix(0.80, 0.99, giftLit),
+        mix(0.90, 1.00, giftLit)
+      );
+      wg.userData.barMat.opacity = mix(0.72, 0.98, giftLit);
+      wg.userData.innerGlassMat.opacity = mix(0.06, 0.16, giftLit);
+      wg.userData.glow.material.opacity = giftLit * (0.28 + 0.12 * Math.sin(t * 2.6 + i));
+    }
+
+    // 8. 更新 5.5 圈螺旋丝带与宽银幕横向耀斑领航星
+    spiralUniforms.uTime.value = t;
+    spiralUniforms.uProgress.value = spiralProgress;
+    spiralUniforms.uAccent.value.copy(curAccent);
+    if (spiralProgress > 0.005 && spiralProgress < 1.01) {
+      cometFlare.visible = true;
+      spiralCurve.getPoint(clamp(spiralProgress, 0, 1), cometHeadPt);
+      cometFlare.position.copy(cometHeadPt);
+      const pulse = 0.88 + 0.18 * Math.sin(t * 14.0);
+      cometFlare.scale.set(5.8 * pulse, 2.5 * pulse, 1);
+      cometFlare.material.opacity = 0.96;
+    } else {
+      cometFlare.visible = false;
+    }
+
+    // 9. 更新树顶八芒大星 + 22,000 颗水平银河粒子冲击波圆盘（f_04 震撼瞬间！）
+    topStarGroup.rotation.y = -yaw * 0.4 + Math.sin(t * 0.8) * 0.15;
+    if (topStarLit) {
+      topStarModel.userData.lineMat.color.setHex(0xffffff);
+      topStarModel.userData.faceMat.color.setHex(0xffffff);
+      topStarModel.userData.faceMat.opacity = 0.88;
+      const shockPeak = shockAge >= 0 ? Math.exp(-shockAge * 2.4) : 0;
+      const flareScale = 1.0 + shockPeak * 1.45 + 0.06 * Math.sin(t * 4.2);
+      topStarFlare.scale.set(8.2 * flareScale, 3.6 * flareScale, 1);
+      topStarFlareMat.opacity = Math.min(1.0, 0.90 + shockPeak * 0.35);
+    } else {
+      topStarModel.userData.lineMat.color.setHex(0x5284aa);
+      topStarModel.userData.faceMat.color.setHex(0x284e70);
+      topStarModel.userData.faceMat.opacity = 0.38;
+      topStarFlareMat.opacity = 0.08;
+    }
+
+    if (shockAge >= 0) {
+      shockAge += dt;
+      const uShock = clamp(shockAge / 2.65, 0, 1);
+      if (uShock < 1.0) {
+        shockDiscPts.visible = true;
+        discUniforms.uShock.value = uShock;
+        discUniforms.uTime.value = t;
+        discUniforms.uPixelRatio.value = pixelRatio;
+        discUniforms.uAccent.value.copy(curAccent);
+
+        shockRingMesh.visible = uShock < 0.72;
+        const rSc = 0.4 + Math.pow(uShock, 0.55) * 8.8;
+        shockRingMesh.scale.set(rSc, rSc, 1);
+        shockRingMat.opacity = Math.pow(1.0 - clamp(uShock / 0.72), 1.8) * 0.92;
       } else {
-        if (dropClock - dt < fallDur) rippleAge = 0;
-        dropStar.visible = false;
-        dropClock = -1;
+        shockDiscPts.visible = false;
+        shockRingMesh.visible = false;
+        shockAge = -1;
       }
     } else {
-      dropStar.visible = false;
+      shockDiscPts.visible = false;
+      shockRingMesh.visible = false;
     }
 
-    rippleAge = Math.min(10.0, rippleAge + dt);
-    iceLakeUniforms.uBaseLevel.value = baseLevel;
-    iceLakeUniforms.uRippleAge.value = rippleAge;
-
-    // 2. 真实 3D 覆霜冰晶树干/树根 + 枝骨 + 2,100 微缩冰针 + 28,000 沿枝碎冰点云 + 暖金锐利星芒
-    trunkMesh.visible = growth > 0.005;
-    trunkUniforms.uGrowth.value = growth;
-    trunkUniforms.uTime.value = t;
-    rootHalo.material.opacity = smooth(0.05, 0.42, growth) * 0.28;
-
-    skelLines.visible = growth > 0.01;
-    skelUniforms.uGrowth.value = growth;
-
-    sprigInst.visible = growth > 0.01;
-    sprigUniforms.uTime.value = t;
-    sprigUniforms.uTopLight.value = topStarBoost;
-    if (sprigInst.visible) updateSprigsByGrowth(growth);
-
-    crystalUniforms.uTime.value = t;
-    crystalUniforms.uGrowth.value = growth;
-    crystalUniforms.uPixelRatio.value = pixelRatio;
-
-    treeSpiralUniforms.uGrowth.value = growth;
-    heroWarmStars.uniforms.uTime.value = t;
-    heroWarmStars.uniforms.uReveal.value = growth;
-    heroWarmStars.uniforms.uPixelRatio.value = pixelRatio;
-
-    diamondStars.uniforms.uTime.value = t;
-    diamondStars.uniforms.uReveal.value = growth;
-    diamondStars.uniforms.uPixelRatio.value = pixelRatio;
-
-    // 3. 树顶修长纯白八芒大星 + 36 道圣光放射芒
-    if (growth > 0.005) {
-      topStar3D.visible = true;
-      treeSpiralCurve.getPoint(clamp(growth), spiralHeadPt);
-      if (growth >= 0.99) spiralHeadPt.set(0, treeTopY + 0.24, 0);
-      topStar3D.position.copy(spiralHeadPt);
-      topStar3D.rotation.y = -yaw;
-      topStarPulse = Math.max(0, topStarPulse - dt * 0.72);
-      const boostSc = 1.0 + topStarBoost * 0.24 + Math.sin(topStarPulse * Math.PI) * 0.65;
-      const sc = (0.94 + 0.04 * Math.sin(t * 3.4)) * boostSc;
-      topStar3D.scale.setScalar(sc);
-      topStar3D.userData.halo.scale.setScalar(3.40 + topStarBoost * 0.65 + topStarPulse * 1.15);
-    } else {
-      topStar3D.visible = false;
-    }
-
-    if (topStarPulse > 0.01) {
-      starBurstRing.visible = true;
-      const uRing = 1 - topStarPulse;
-      const rSc = 0.35 + uRing * 4.2;
-      starBurstRing.scale.set(rSc, rSc, 1);
-      starBurstRingMat.opacity = topStarPulse * topStarPulse * 0.85;
-    } else {
-      starBurstRing.visible = false;
-    }
-
-    // 居中树根正前方的 Merry Christmas + 清晰明亮水波翻转倒影
-    const mOp = smooth(0.76, 0.98, growth) * 0.96;
-    merryMat.opacity = mOp;
-    merryRefUniforms.uTime.value = t;
-    merryRefUniforms.uOpacity.value = mOp * 1.12;
-
-    // 4. ④ 单条 3D 翻卷珍珠白透虹彩欧根纱 + 5,200 颗定向外缘星尘雾
-    if (ribbonActive) {
-      ribbonProgress = Math.min(1.08, ribbonProgress + dt * 0.62);
-      ribbonGroup.rotation.y = Math.sin(t * 0.32) * 0.06;
-      ribbonGroup.position.y = Math.sin(t * 0.70) * 0.035;
-      silkRibbonMesh.visible = true;
-      silkRibbonGlow.visible = true;
-      silkUniforms.uTime.value = t;
-      silkUniforms.uReveal.value = ribbonProgress;
-
-      silkDustPoints.visible = true;
-      dustUniforms.uTime.value = t;
-      dustUniforms.uReveal.value = ribbonProgress;
-      dustUniforms.uPixelRatio.value = pixelRatio;
-    } else {
-      silkRibbonMesh.visible = false;
-      silkRibbonGlow.visible = false;
-      silkDustPoints.visible = false;
-    }
-
-    // 5. ⑤ 950 颗漫天极光银白大雪与星屑
-    if (snowActive) {
-      snowAlpha = Math.min(0.92, snowAlpha + dt * 1.15);
-      auroraSnow.visible = true;
-      snowMat.opacity = snowAlpha;
-      const arr = snowGeo.attributes.position.array;
-      for (let i = 0; i < snowN; i++) {
-        const m = snowMeta[i];
-        const y = 0.1 + (((m.y0 - t * m.sp) % 10.5) + 10.5) % 10.5;
-        arr[i * 3] = m.x + Math.sin(t * 1.1 + m.ph) * 0.44;
-        arr[i * 3 + 1] = y;
-        arr[i * 3 + 2] = m.z + Math.cos(t * 0.9 + m.ph) * 0.34;
+    // 10. 更新左右放射状极细尾迹粒子烟花
+    for (const fw of fireworks) {
+      if (!fw.active) continue;
+      fw.age += dt;
+      const u = fw.age / fw.dur;
+      if (u >= 1.0) {
+        fw.active = false;
+        fw.lines.visible = false;
+        fw.flash.visible = false;
+        continue;
       }
-      snowGeo.attributes.position.needsUpdate = true;
-    } else {
-      auroraSnow.visible = false;
+      // 极速绽放 + 重力微下垂 + 精细长尾迹渐隐
+      const headT = 1.0 - Math.pow(1.0 - u, 2.6);
+      const tailT = Math.max(0, headT - (0.34 * (1.0 - u * 0.55)));
+      const gravHead = 0.52 * u * u;
+      const gravTail = 0.52 * Math.max(0, u - 0.16) * Math.max(0, u - 0.16);
+      const alpha = smooth(0.0, 0.06, u) * (1.0 - smooth(0.50, 1.0, u));
+
+      fw.mat.opacity = alpha;
+      fw.flash.material.opacity = Math.exp(-u * 10.0) * 0.92;
+      fw.flash.scale.setScalar(1.2 + u * 2.8);
+
+      const ox = fw.origin.x, oy = fw.origin.y, oz = fw.origin.z;
+      const cr = fw.color.r, cg = fw.color.g, cb = fw.color.b;
+      for (let r = 0; r < RAYS_PER_FW; r++) {
+        const d = fw.dirs[r];
+        const i6 = r * 6;
+        // 尾端（暗淡渐消）
+        fw.posArr[i6]     = ox + d.dx * tailT;
+        fw.posArr[i6 + 1] = oy + d.dy * tailT - gravTail;
+        fw.posArr[i6 + 2] = oz + d.dz * tailT;
+        fw.colArr[i6]     = cr * 0.12;
+        fw.colArr[i6 + 1] = cg * 0.12;
+        fw.colArr[i6 + 2] = cb * 0.12;
+        // 头部（璀璨亮白）
+        fw.posArr[i6 + 3] = ox + d.dx * headT;
+        fw.posArr[i6 + 4] = oy + d.dy * headT - gravHead;
+        fw.posArr[i6 + 5] = oz + d.dz * headT;
+        fw.colArr[i6 + 3] = Math.min(1, cr * 1.25);
+        fw.colArr[i6 + 4] = Math.min(1, cg * 1.25);
+        fw.colArr[i6 + 5] = Math.min(1, cb * 1.25);
+      }
+      fw.geo.attributes.position.needsUpdate = true;
+      fw.geo.attributes.color.needsUpdate = true;
     }
+
+    // 11. 更新前景虚化景深大雪（常驻轻雪 + 手势摇摆倾泻大雪）
+    snowBoost = Math.max(0, snowBoost - dt * 0.08);
+    snowUniforms.uOpacity.value = 0.44 + snowBoost * 0.52;
+    snowUniforms.uPixelRatio.value = pixelRatio;
+    const sArr = snowGeo.attributes.position.array;
+    const speedMul = 1.0 + snowBoost * 0.85;
+    for (let i = 0; i < snowN; i++) {
+      const m = snowMeta[i];
+      const y = 0.05 + (((m.y0 - t * m.sp * speedMul) % 11.5) + 11.5) % 11.5;
+      sArr[i * 3] = m.x + Math.sin(t * 0.85 + m.ph) * (0.35 + snowBoost * 0.45);
+      sArr[i * 3 + 1] = y;
+      sArr[i * 3 + 2] = m.z + Math.cos(t * 0.72 + m.ph) * 0.25;
+    }
+    snowGeo.attributes.position.needsUpdate = true;
   }
 
   return {
     root,
+    setVisible,
+    renderReflection,
+    getCameraState,
     update,
     resetToBase,
     showBase,
@@ -1722,6 +1924,7 @@ export function makeAuroraTreeScene(T, scene) {
     autoGrowFull,
     lightTopStar,
     wrapRibbon,
+    cycleMood,
     dropCrystalGifts,
     sprinkleSnow,
     rotateBy,
