@@ -1,0 +1,12 @@
+# 依赖与构建缓存
+node_modules/
+.qa/
+.tmp/
+
+# 系统与编辑器文件
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+.vscode/
+.idea/
